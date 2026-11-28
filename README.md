@@ -445,22 +445,22 @@ Per installare le dipendenze JavaScript di un worker, aprire PowerShell nella su
 
 ```powershell
 Set-Location "$env:USERPROFILE\.lmstudio\NOME-WORKER\mcp"
-npm ci
+bun install --frozen-lockfile
 ```
 
-`npm ci` usa il lockfile presente e installa le dipendenze previste per quel server. Ripetere l’operazione nella cartella di ciascun worker. Non copiare `node_modules` da un’altra macchina: ricrearlo con il lockfile mantiene le versioni coerenti.
+Run this command in each worker directory to install its locked dependencies.
 
 ### Project Worker MCP
 
 **Percorso del server:** `C:\Users\Shadow\.lmstudio\project-worker\mcp\server.mjs`.
 
-1. Install dependencies with `bun install --frozen-lockfile` da `C:\Users\Shadow\.lmstudio\project-worker\mcp`.
-2. In Bionic, aggiungere un server locale di tipo stdio con comando `node` e argomento `C:\Users\Shadow\.lmstudio\project-worker\mcp\server.mjs`. La cartella di lavoro deve essere `C:\Users\Shadow\.lmstudio\project-worker\mcp`.
+1. Install dependencies with `bun install --frozen-lockfile` from `C:\Users\Shadow\.lmstudio\project-worker\mcp`.
+2. In Bionic, aggiungere un server locale di tipo stdio con comando `bun` e argomento `C:\Users\Shadow\.lmstudio\project-worker\mcp\server.mjs`. La cartella di lavoro deve essere `C:\Users\Shadow\.lmstudio\project-worker\mcp`.
 3. Nell’installazione corrente Bionic ha già registrato il Project Worker nel proprio file interno `ng-mcp.json`, con un timeout di 65 minuti per le attese di handoff; non aggiungere una seconda voce né modificare quel file a mano.
 4. Per registrare lo stesso server anche nel Codex CLI, usare:
 
    ```powershell
-   codex mcp add project-worker -- node C:\Users\Shadow\.lmstudio\project-worker\mcp\server.mjs
+   codex mcp add project-worker -- bun C:\Users\Shadow\.lmstudio\project-worker\mcp\server.mjs
    ```
 
 5. Riavviare o ricaricare la connessione MCP in Bionic e controllare che gli strumenti del Project Worker risultino disponibili. Registrare poi il Project File con il tool dedicato; non inserire a mano l’UUID della chat.
@@ -476,7 +476,7 @@ Questo server coordina le fasi, ma non genera direttamente immagini o audio. La 
 3. Aggiungere il server a Codex con il comando:
 
    ```powershell
-   codex mcp add image-worker -- node C:\Users\Shadow\.lmstudio\image-worker\mcp\server.mjs
+   codex mcp add image-worker -- bun C:\Users\Shadow\.lmstudio\image-worker\mcp\server.mjs
    ```
 
 4. Eseguire `codex mcp list` e verificare che `image-worker` sia attivo. Le sue funzioni generano immagini; il Coordinatore OpenCode GPT-6 Luna le revisiona prima di finalizzare e pubblicare l’immagine scelta.
@@ -492,7 +492,7 @@ Il codice MCP e lo staging temporaneo sono sotto `.lmstudio`; `C:\AI\image-worke
 3. Aggiungere il server a Codex:
 
    ```powershell
-   codex mcp add asset-worker -- node C:\Users\Shadow\.lmstudio\asset-worker\mcp\server.mjs
+   codex mcp add asset-worker -- bun C:\Users\Shadow\.lmstudio\asset-worker\mcp\server.mjs
    ```
 
 4. Controllare `codex mcp list`. Il worker verifica la presenza di un asset locale, scarica un’immagine finalizzata e permette di eliminare la copia remota soltanto dopo aver verificato che la copia locale sia valida.
@@ -601,7 +601,7 @@ The client exposes `shadow_submit_normal_image`, `shadow_submit_hot_image`, and 
 
 #### Signing in a Shadow client
 
-Before a Codex client can reach its paired Shadow Controller server, install the published package with `npm install --global shadow-controller-mcp-client`, then run `shadow-client login`. This opens the hosted HTTPS Firebase sign-in page in the system browser and returns the temporary sign-in to the client over a one-time localhost callback. It then enrolls the client's public key with the signed-in account. Verify with `shadow-client status`, then use the `shadow-controller` MCP tool `shadow_relay_status` to confirm the paired server is online. The MCP `shadow_login` tool performs the same sign-in and enrollment from Codex. If enrollment was interrupted, run `shadow-client register` or `shadow_register_client` and check status again. Do not change relay URLs or credentials to resolve a sign-in failure; use `shadow_auth_token_status` and the documented recovery flow first. Publish package updates by pushing a `lib-v<version>` tag that matches both client package manifests; the GitHub Actions workflow and required npm secret are documented in the [client package guide](apps/shadow-client/README.md#publishing-a-release).
+Before a Codex client can reach its paired Shadow Controller server, install the published package with `bun add --global shadow-controller-mcp-client`, then run `shadow-client login`. This opens the hosted HTTPS Firebase sign-in page in the system browser and returns the temporary sign-in to the client over a one-time localhost callback. It then enrolls the client's public key with the signed-in account. Verify with `shadow-client status`, then use the `shadow-controller` MCP tool `shadow_relay_status` to confirm the paired server is online. The MCP `shadow_login` tool performs the same sign-in and enrollment from Codex. If enrollment was interrupted, run `shadow-client register` or `shadow_register_client` and check status again. Do not change relay URLs or credentials to resolve a sign-in failure; use `shadow_auth_token_status` and the documented recovery flow first. Publish package updates by pushing a `lib-v<version>` tag that matches both client package manifests; the GitHub Actions workflow and required npm secret are documented in the [client package guide](apps/shadow-client/README.md#publishing-a-release).
 
 ### Background LoRA training
 
