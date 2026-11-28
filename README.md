@@ -8,7 +8,7 @@ Il sistema non è stato progettato per lavorare soltanto in locale. I modelli on
 
 Install Bun 1.4.5 or newer and run `bun install --frozen-lockfile` from the package directory. Each JavaScript package has its own `bun.lock`. Commit both lockfiles when changing dependencies so the Bun and npm installation paths stay reproducible.
 
-For the Shadow Client, Shadow Controller frontend, authentication portal, and Shadow Relay, run `bun run --bun build` from the package directory. Run the relay tests with `bun run --bun test` from `apps/shadow-relay`.
+For the Shadow Client, Shadow Controller frontend, and authentication portal, run `bun run --bun build` from the package directory. Run relay unit tests with `bun run --bun test` from `apps/shadow-relay`. Cloudflare Wrangler type generation and deployment use Node.js in GitHub Actions.
 
 For Project Worker unit tests, run `bun test --timeout 30000 ./orchestration/tests.mjs` from `project-worker/mcp`. Bun uses its own test runner for the existing `node:test` suite. Start harness scripts with `bun run --bun test:component --role regia` or `bun run --bun test:complete --root=<run-root>` from the same directory. Regia scaffolds with Bun, and the complete and resume harnesses build the game with Bun.
 

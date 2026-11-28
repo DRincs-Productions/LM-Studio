@@ -97,6 +97,12 @@ async function setupProjectRoot(filename, projectRoot) {
 async function runInteractiveScaffold(scaffoldWorkDir, expectedProjectName) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('The modify case needs an interactive terminal for bun create --bun pixi-vn@latest; start the test from a terminal with TTY support');
   await fs.mkdir(scaffoldWorkDir, { recursive: false });
+  const bin = path.join(runDirectory, 'bun-bin');
+  await fs.mkdir(bin);
+  // The Pixi’VN wizard calls npx for its optional UI preset even when launched with Bun.
+  await fs.writeFile(path.join(bin, process.platform === 'win32' ? 'npx.cmd' : 'npx'),
+    process.platform === 'win32' ? '@echo off\r\nbun x --bun %*\r\n' : '#!/bin/sh\nexec bun x --bun "$@"\n',
+    { mode: 0o755, flag: 'wx' });
   console.log(`\nScaffold usa e getta per il run ${runId}. Quando richiesto, crea la cartella esattamente con il nome: ${expectedProjectName}`);
   console.log('Seleziona Visual Novel, React, Ink + TypeScript, progetto web/singolo dispositivo e i valori predefiniti per le altre opzioni.');
   const child = spawn('bun', ['create', '--bun', 'pixi-vn@latest'], {
@@ -104,6 +110,9 @@ async function runInteractiveScaffold(scaffoldWorkDir, expectedProjectName) {
     env: {
       ...process.env,
       BROWSER: 'none',
+      PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
+      BUN_INSTALL_BIN: bin,
+      BUN_INSTALL_GLOBAL_DIR: path.join(runDirectory, 'bun-global'),
       BUN_INSTALL_CACHE_DIR: path.join(runDirectory, 'bun-cache')
     }
   });

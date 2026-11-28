@@ -162,7 +162,7 @@ try {
   const selection = await call(client, 'select_programmer', { filename: projectFile, provider: 'opencode', project_root: gameRoot }, 60000);
   await record('programmer_provider_selected', selection);
   if (selection.status !== 'awaiting_explicit_approval') throw Error('Programmer selection did not wait for a separate approval');
-  const implementationBrief = `Implement the approved story in the existing Pixi'VN Visual Novel + Ink project at ${gameRoot}. Read the canonical Project File and test-assets-manifest.json. Populate the Ink story with the approved complete narrative and integrate the copied images and audio at their existing paths in the Ink/Pixi'VN project. Preserve story facts, adult character canon, tone, scene order, audio loop behavior and stops. Inspect the generated template, fix project errors necessary for a successful build, and run npm run build. Do not alter files outside this disposable game project.`;
+  const implementationBrief = `Implement the approved story in the existing Pixi'VN Visual Novel + Ink project at ${gameRoot}. Read the canonical Project File and test-assets-manifest.json. Populate the Ink story with the approved complete narrative and integrate the copied images and audio at their existing paths in the Ink/Pixi'VN project. Preserve story facts, adult character canon, tone, scene order, audio loop behavior and stops. Inspect the generated template, fix project errors necessary for a successful build, and run bun run --bun build. Update any npm-only build hooks inside the disposable game to use Bun. Do not alter files outside this disposable game project.`;
   let programmer = await call(client, 'start_programmer', {
     filename: projectFile, selection_id: selection.selection_id,
     approval_text: 'APPROVO IN MODO SEPARATO l’avvio del Programmatore Codex per implementare il test nel progetto usa e getta Pixi’VN.',
@@ -176,7 +176,7 @@ try {
   await record('final_build', build);
   for (let repair = 1; build.exitCode !== 0 && repair <= 2; repair++) {
     const next = await call(client, 'select_programmer', { filename: projectFile, provider: 'opencode', project_root: gameRoot }, 60000);
-    const repaired = await call(client, 'start_programmer', { filename: projectFile, selection_id: next.selection_id, approval_text: 'APPROVO in modo separato il passaggio di riparazione del test: correggere gli errori di build registrati.', implementation_brief: `Fix only the current Pixi'VN build errors in ${gameRoot}. The latest build output is at ${path.join(runRoot, 'final-build.log')}. Keep the approved narrative, assets and architecture. Run npm run build and report the result.` }, 4 * 60 * 60 * 1000);
+    const repaired = await call(client, 'start_programmer', { filename: projectFile, selection_id: next.selection_id, approval_text: 'APPROVO in modo separato il passaggio di riparazione del test: correggere gli errori di build registrati.', implementation_brief: `Fix only the current Pixi'VN build errors in ${gameRoot}. The latest build output is at ${path.join(runRoot, 'final-build.log')}. Keep the approved narrative, assets and architecture. Update any npm-only build hooks inside the disposable game to use Bun. Run bun run --bun build and report the result.` }, 4 * 60 * 60 * 1000);
     await record('programmer_build_repair_' + repair, repaired);
     if (repaired.status !== 'completed') break;
     build = runCommand('bun', ['run', '--bun', 'build'], gameRoot, 60 * 60 * 1000);

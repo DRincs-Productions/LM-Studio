@@ -45,13 +45,17 @@ jobs:
         working-directory: apps/shadow-client
         run: bun run --bun build
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Install Cloudflare relay dependencies
         working-directory: apps/shadow-relay
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Type-check Cloudflare relay
         working-directory: apps/shadow-relay
-        run: bun run --bun build
+        run: npm run build
 
       - name: Test Cloudflare relay authentication and closed state
         working-directory: apps/shadow-relay
