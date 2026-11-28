@@ -536,10 +536,7 @@ fn execute_media_job(
     }
     let stdout_path = run_dir.join(format!("{worker}.stdout.txt"));
     let stderr_path = run_dir.join(format!("{worker}.stderr.txt"));
-    let runtime = std::env::var_os("SHADOW_BUN_EXECUTABLE")
-        .or_else(|| std::env::var_os("SHADOW_NODE_EXECUTABLE"))
-        .unwrap_or_else(|| "bun".into());
-    let mut child = match Command::new(runtime)
+    let mut child = match Command::new(crate::javascript_runtime())
         .arg(worker_path)
         .arg(&request_path)
         .arg(run_dir)
