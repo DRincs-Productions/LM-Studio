@@ -68,8 +68,7 @@ const model = process.env.SHADOW_LORA_VENICE_MODEL
 const deny = [{ action: '*', resource: '*', effect: 'deny' }];
 await writeFile('opencode.json', JSON.stringify({ model, mcp: { servers: {} }, permissions: deny,
   agents: { 'lora-caption': { description: 'Caption a character reference.', mode: 'primary', model, permissions: deny } } }));
-const executable = process.env.OPENCODE_EXECUTABLE || (process.platform === 'win32' && process.env.APPDATA
-  ? path.join(process.env.APPDATA, 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe') : 'opencode');
+const executable = process.env.OPENCODE_EXECUTABLE || 'opencode';
 const framings = {
   full_body: 'full body', american_shot: 'American shot', half_body: 'half body',
   close_up: 'close-up', hands_close_up: 'hands close-up', eyes_close_up: 'eyes close-up',

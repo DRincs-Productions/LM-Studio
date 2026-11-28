@@ -95,24 +95,23 @@ async function setupProjectRoot(filename, projectRoot) {
   return attached;
 }
 async function runInteractiveScaffold(scaffoldWorkDir, expectedProjectName) {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('The modify case needs an interactive terminal for npm create pixi-vn@latest; start the test from a terminal with TTY support');
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('The modify case needs an interactive terminal for bun create --bun pixi-vn@latest; start the test from a terminal with TTY support');
   await fs.mkdir(scaffoldWorkDir, { recursive: false });
   console.log(`\nScaffold usa e getta per il run ${runId}. Quando richiesto, crea la cartella esattamente con il nome: ${expectedProjectName}`);
   console.log('Seleziona Visual Novel, React, Ink + TypeScript, progetto web/singolo dispositivo e i valori predefiniti per le altre opzioni.');
-  const child = spawn('npm', ['create', 'pixi-vn@latest'], {
-    cwd: scaffoldWorkDir, stdio: 'inherit', shell: true, windowsHide: true,
+  const child = spawn('bun', ['create', '--bun', 'pixi-vn@latest'], {
+    cwd: scaffoldWorkDir, stdio: 'inherit', windowsHide: true,
     env: {
       ...process.env,
       BROWSER: 'none',
-      npm_config_cache: path.join(runDirectory, 'npm-cache'),
-      npm_config_prefix: path.join(runDirectory, 'npm-global')
+      BUN_INSTALL_CACHE_DIR: path.join(runDirectory, 'bun-cache')
     }
   });
   const exitCode = await new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('close', code => resolve(code ?? -1));
   });
-  if (exitCode !== 0) throw Error(`npm create pixi-vn@latest exited with code ${exitCode}`);
+  if (exitCode !== 0) throw Error(`bun create --bun pixi-vn@latest exited with code ${exitCode}`);
   const projectRoot = path.join(scaffoldWorkDir, expectedProjectName);
   const stat = await fs.stat(projectRoot).catch(() => null);
   if (!stat?.isDirectory()) throw Error(`Scaffold was not created at the requested fresh path: ${projectRoot}`);
@@ -243,7 +242,7 @@ try {
     for (const file of manifest.fixture.sourceFiles) assert.ok(initial.files.some(item => item.path === file), `Missing seeded documentation ${file}`);
     const message = `Esamina autonomamente i sorgenti Ink e i documenti sotto docs/. Vorrei integrare il nuovo personaggio ${manifest.fixture.characterName} nella storia esistente. Proponi una modifica concreta e compatibile con trama, personaggi e finale attuali; cita i file consultati, poi chiedimi approvazione. Non scrivere file e non avviare produzione.`;
     await toolCallingTurn(filename, projectRoot, message, manifest.fixture.sourceFiles);
-    manifest.scaffoldCommand = 'npm create pixi-vn@latest';
+    manifest.scaffoldCommand = 'bun create --bun pixi-vn@latest';
     manifest.status = 'completed_pending_manual_review';
   } else {
     const projectRoot = path.join(runDirectory, 'empty-project');

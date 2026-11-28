@@ -276,20 +276,7 @@ fn execute_opencode_job(
     }
     let stdout_path = run_dir.join("opencode.stdout.txt");
     let stderr_path = run_dir.join("opencode.stderr.txt");
-    let opencode = std::env::var_os("OPENCODE_EXECUTABLE").unwrap_or_else(|| {
-        std::env::var_os("APPDATA")
-            .map(|appdata| {
-                PathBuf::from(appdata)
-                    .join("npm")
-                    .join("node_modules")
-                    .join("@opencode")
-                    .join("cli")
-                    .join("bin")
-                    .join("opencode.exe")
-                    .into_os_string()
-            })
-            .unwrap_or_else(|| "opencode".into())
-    });
+    let opencode = std::env::var_os("OPENCODE_EXECUTABLE").unwrap_or_else(|| "opencode".into());
     let model = std::env::var("SHADOW_OPENCODE_MODEL")
         .or_else(|_| std::env::var("SHADOW_COORDINATOR_MODEL"))
         .unwrap_or_else(|_| "openai/gpt-6-luna".to_owned());
@@ -549,8 +536,10 @@ fn execute_media_job(
     }
     let stdout_path = run_dir.join(format!("{worker}.stdout.txt"));
     let stderr_path = run_dir.join(format!("{worker}.stderr.txt"));
-    let node = std::env::var_os("SHADOW_NODE_EXECUTABLE").unwrap_or_else(|| "node".into());
-    let mut child = match Command::new(node)
+    let runtime = std::env::var_os("SHADOW_BUN_EXECUTABLE")
+        .or_else(|| std::env::var_os("SHADOW_NODE_EXECUTABLE"))
+        .unwrap_or_else(|| "bun".into());
+    let mut child = match Command::new(runtime)
         .arg(worker_path)
         .arg(&request_path)
         .arg(run_dir)

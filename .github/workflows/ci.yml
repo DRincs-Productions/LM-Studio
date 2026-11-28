@@ -17,14 +17,9 @@ jobs:
         run: git config --global core.longpaths true
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            apps/shadow-controller/package-lock.json
-            apps/shadow-client/package-lock.json
-            apps/shadow-relay/package-lock.json
+          bun-version: 1.4.5
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -32,35 +27,35 @@ jobs:
 
       - name: Install desktop dependencies
         working-directory: apps/shadow-controller
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Build desktop frontend
         working-directory: apps/shadow-controller
-        run: npm run build
+        run: bun run --bun build
 
       - name: Test updater manifest generation
         working-directory: apps/shadow-controller
-        run: npm run test:updater
+        run: bun test scripts/create-updater-manifest.test.mjs
 
       - name: Install MCP client dependencies
         working-directory: apps/shadow-client
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Build MCP client package
         working-directory: apps/shadow-client
-        run: npm run build
+        run: bun run --bun build
 
       - name: Install Cloudflare relay dependencies
         working-directory: apps/shadow-relay
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Type-check Cloudflare relay
         working-directory: apps/shadow-relay
-        run: npm run build
+        run: bun run --bun build
 
       - name: Test Cloudflare relay authentication and closed state
         working-directory: apps/shadow-relay
-        run: npm test
+        run: bun run --bun test
 
       - name: Check Rust formatting
         run: cargo fmt --manifest-path apps/shadow-controller/coordinator/Cargo.toml -- --check
@@ -73,7 +68,7 @@ jobs:
 
       - name: Build Windows desktop validation executable
         working-directory: apps/shadow-controller
-        run: npx tauri build --debug
+        run: bun run --bun tauri build --debug
 
       - name: Upload Windows desktop validation executable
         uses: actions/upload-artifact@v4

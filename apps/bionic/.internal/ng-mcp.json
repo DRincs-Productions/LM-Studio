@@ -6,7 +6,7 @@
       "enabled": true,
       "connection": {
         "type": "stdio",
-        "command": "node",
+        "command": "C:\\Users\\Shadow\\AppData\\Local\\Microsoft\\WinGet\\Links\\bun.exe",
         "args": [
           "C:\\Users\\Shadow\\.lmstudio\\project-worker\\mcp\\server.mjs"
         ],

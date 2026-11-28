@@ -171,7 +171,7 @@ try {
   await record('programmer_implementation', programmer);
   if (programmer.status !== 'completed') throw Error('Programmer did not complete the implementation; see manifest');
 
-  let build = runCommand('npm.cmd', ['run', 'build'], gameRoot, 60 * 60 * 1000);
+  let build = runCommand('bun', ['run', '--bun', 'build'], gameRoot, 60 * 60 * 1000);
   await fs.writeFile(path.join(runRoot, 'final-build.log'), build.output + '\n');
   await record('final_build', build);
   for (let repair = 1; build.exitCode !== 0 && repair <= 2; repair++) {
@@ -179,7 +179,7 @@ try {
     const repaired = await call(client, 'start_programmer', { filename: projectFile, selection_id: next.selection_id, approval_text: 'APPROVO in modo separato il passaggio di riparazione del test: correggere gli errori di build registrati.', implementation_brief: `Fix only the current Pixi'VN build errors in ${gameRoot}. The latest build output is at ${path.join(runRoot, 'final-build.log')}. Keep the approved narrative, assets and architecture. Run npm run build and report the result.` }, 4 * 60 * 60 * 1000);
     await record('programmer_build_repair_' + repair, repaired);
     if (repaired.status !== 'completed') break;
-    build = runCommand('npm.cmd', ['run', 'build'], gameRoot, 60 * 60 * 1000);
+    build = runCommand('bun', ['run', '--bun', 'build'], gameRoot, 60 * 60 * 1000);
     await fs.writeFile(path.join(runRoot, 'final-build.log'), build.output + '\n');
     await record('final_build_repair_' + repair, build);
   }

@@ -4,6 +4,16 @@ The project helps the user develop the first draft of a visual novel through Reg
 
 Il sistema non è stato progettato per lavorare soltanto in locale. I modelli online possono offrire capacità di ragionamento e coordinamento nettamente superiori; possono dirigere i passaggi tra i worker e stabilire quale processo locale utilizzi la VRAM in un dato momento. Quando un modello locale non raggiunge la qualità o le capacità richieste, il coordinamento può ricorrere al cloud. I modelli locali restano utili per ridurre il consumo dei crediti Codex, la dipendenza dai servizi online e i limiti sui contenuti imposti da singoli modelli cloud, secondo le regole applicabili.
 
+## Local development with Bun
+
+Install Bun 1.4.5 or newer and run `bun install --frozen-lockfile` from the package directory. Each JavaScript package has its own `bun.lock`. Commit both lockfiles when changing dependencies so the Bun and npm installation paths stay reproducible.
+
+For the Shadow Client, Shadow Controller frontend, authentication portal, and Shadow Relay, run `bun run --bun build` from the package directory. Run the relay tests with `bun run --bun test` from `apps/shadow-relay`.
+
+For Project Worker unit tests, run `bun test --timeout 30000 ./orchestration/tests.mjs` from `project-worker/mcp`. Bun uses its own test runner for the existing `node:test` suite. Start harness scripts with `bun run --bun test:component --role regia` or `bun run --bun test:complete --root=<run-root>` from the same directory. Regia scaffolds with Bun, and the complete and resume harnesses build the game with Bun.
+
+Codex can launch Project Worker, Image Worker, Asset Worker, Audio Worker, and the built Shadow Client directly with Bun over stdio. Bionic can launch Project Worker the same way. Set the MCP command to the local `bun.exe` path and pass the existing entry point as the first argument.
+
 ## Hardware e ambiente
 
 Il progetto usa hardware di seconda mano e comprende Shadow PC nell’ambiente di lavoro. L’architettura assegna il progetto di gioco e i suoi file al **PC locale** e i modelli locali con i relativi worker al **PC cloud**. I test eseguiti finora sono stati effettuati su un solo host Windows con GPU NVIDIA RTX A4500: l’esecuzione distribuita e il passaggio automatico dei job tra le due macchine non sono ancora stati verificati.
@@ -65,7 +75,7 @@ Project Worker also provides read-only access to Ink and Markdown under `docs/` 
 
 ### Coordinatore
 
-Shadow Controller and OpenCode make up the Coordinator on the server. Shadow Controller owns the queue, validation, dispatch, and delivery. OpenCode prepares the production prompt with the model selected by Shadow Controller.
+Shadow Controller and OpenCode make up the Coordinator on the server. Shadow Controller owns the queue, validation, dispatch, and delivery. OpenCode prepares the production prompt with the model selected by Shadow Controller. Shadow Controller launches its JavaScript media workers with Bun.
 
 Shadow Controller also schedules background LoRA training. It isolates character references and sends the cutouts for captioning and camera classification before handing the approved dataset to OneTrainer, which runs training without a window. Foreground requests take priority, and training resumes from a verified checkpoint when the foreground queue clears.
 
@@ -325,7 +335,7 @@ Quando il PC cloud sarà collegato, potrà scaricare tramite rclone gli input au
 
 ## MCP: strumenti e installazione
 
-Gli MCP sono server reali che espongono strumenti ai modelli e gestiscono i passaggi tra i ruoli. I test di componente usano gli stessi server e contratti in modalità di prova, che registra o simula il passaggio senza avviare la produzione. Il test completo usa i server in modalità reale. I server locali vengono avviati come processi Node.js tramite trasporto standard input/output (stdio), non come servizi web sempre attivi.
+Gli MCP sono server reali che espongono strumenti ai modelli e gestiscono i passaggi tra i ruoli. I test di componente usano gli stessi server e contratti in modalità di prova, che registra o simula il passaggio senza avviare la produzione. Il test completo usa i server in modalità reale. Local MCP servers use subprocesses over standard input/output (stdio).
 
 ```mermaid
 flowchart LR
@@ -367,7 +377,7 @@ Verifica del 24 ottobre 2026: **26 test automatici passati** e prova componente 
 
 Il test di componente usa un input nuovo per ogni esecuzione e mette alla prova un ruolo reale alla volta. Regia, Coordinatore e Scrittore verificano le interazioni senza avviare fasi downstream. Il test Designer genera e revisiona un’immagine candidata in staging. Il test audio usa Stable Audio come modello sotto prova e OpenCode GPT-6 Luna soltanto come Coordinatore: crea un WAV, lo ispeziona, lo fa ascoltare a Qwen, registra la revisione e, se supera il gate, lo finalizza e pubblica in un percorso locale/remoto univoco del run. Nessun test componente avvia il Programmatore. Il test completo parte da Codex come interlocutore e client MCP; OpenCode GPT-6 Luna coordina la produzione. Si usano un Project File e un progetto Pixi’VN/Ink temporanei, gli MCP in modalità reale e si controllano i file effettivamente consegnati. Il percorso Regia/Bionic si prova separatamente quando è l’oggetto specifico della verifica.
 
-Nel caso `modify`, `npm create pixi-vn@latest` può avviare automaticamente installazioni npm e inizializzare preset UI: sono passaggi normali dello scaffold temporaneo, quindi il runner li lascia terminare e ne conserva l’output. Cache e prefisso npm globale vanno indirizzati alla directory del run quando supportato. Un errore reale lascia intatti directory parziale e log; non si rilancia lo scaffold nello stesso run.
+The `modify` case uses `bun create --bun pixi-vn@latest` in a disposable directory with a run-local Bun cache. Let the wizard finish dependency installation and UI preset setup. Preserve partial output and logs if the scaffold fails.
 
 Da `C:\Users\Shadow\.lmstudio\project-worker\mcp`:
 
@@ -388,7 +398,7 @@ Se un test completo termina con handback `error`, conserva il manifest e gli out
 npm run test:complete:resume -- --root="C:\Users\Shadow\.lmstudio\production-tests\complete\<cartella-del-test-fallito>"
 ```
 
-Per preparare un nuovo progetto completo, eseguire `npm create pixi-vn@latest` nella cartella `game` del test e scegliere **Visual Novel**, **Ink + TypeScript**, **Web page** e i valori predefiniti per il resto. Ogni nuovo test parte da una cartella mai usata prima. La ripresa è disponibile solo per un test fallito e conserva i job e gli artefatti precedenti. Il manifest registra input, modello, handoff, output, verifiche e fallimenti; il test non modifica database Bionic né installazione Bionic. `AGENTS.md` contiene i dettagli operativi e i percorsi delle configurazioni.
+Per preparare un nuovo progetto completo, eseguire `bun create --bun pixi-vn@latest` nella cartella `game` del test e scegliere **Visual Novel**, **Ink + TypeScript**, **Web page** e i valori predefiniti per il resto. Ogni nuovo test parte da una cartella mai usata prima. La ripresa è disponibile solo per un test fallito e conserva i job e gli artefatti precedenti. Il manifest registra input, modello, handoff, output, verifiche e fallimenti; il test non modifica database Bionic né installazione Bionic. `AGENTS.md` contiene i dettagli operativi e i percorsi delle configurazioni.
 
 Il test audio completo del componente si avvia con `node project-worker/mcp/orchestration/audio-component-test.mjs` dalla radice `.lmstudio`. Il runner genera premise, seed, Project File e cue fixture nuovi; OpenCode GPT-6 Luna coordina Project Worker e Audio Worker e non interpreta il ruolo del Sound Designer né inventa il cue. Stable Audio genera il candidato, Qwen lo ascolta e OpenCode, come Coordinatore, valuta le evidenze. Solo un candidato con punteggio almeno 80 e senza errori gravi viene finalizzato in `C:\AI\assets\<RUN_ID>\Audio\<Music|SoundEffects>` e pubblicato sotto `imagecloud:AudioWorker/<Music|SoundEffects>/final/<RUN_ID>/`; la pubblicazione verifica dimensioni di WAV e manifest. Un run conserva output, log MCP e prove anche se fallisce. Il test non avvia il Programmatore. Il test completo del 24 ottobre 2026 ha pubblicato il WAV `20261024192544995_8d9dc7555236cb1a`: 100/100, nessun errore grave, hash verificato e dimensioni remote controllate. Dettagli in [Rapporto test componente audio completo](production-tests/SOUND-DESIGNER-AUDIO-FULL-COMPONENT-2026-10-24.md).
 
@@ -426,7 +436,7 @@ Valutazione componente Qwen3.5 27B Writer V2 Uncensored Heretic del 26 ottobre 2
 
 Confronto abbinato Hemmingway–Qwen3.5 del 26 ottobre 2026: tre nuovi brief condivisi fra le due varianti, con run e Project File distinti. Entrambi hanno completato normale, hot e cruento. Qwen è stato circa 3,1–3,7 volte più rapido per scena grazie a output più brevi; Hemmingway ha ottenuto una prosa più sviluppata nel hot e nel cruento, ma ha introdotto più deviazioni dal canone e dai limiti. Qwen resta più rapido, ma nessuno rispetta tutti i vincoli o tutte le revisioni: il confronto non giustifica un cambio del Writer operativo. Valutazioni, velocità, brief comuni e manifest/output: [Confronto Hemmingway–Qwen3.5](production-tests/WRITER-HEMMINGWAY-QWEN35-PAIRED-2026-10-26.md). Cinque tentativi Qwen hot falliti prima della generazione e un errore di cleanup post-generazione nel normale sono stati conservati nel registro.
 
-- Windows, Node.js e npm. In questa macchina sono presenti Node.js 24 e npm 11.
+- Windows and Bun 1.4.5 or newer.
 - OpenCode CLI authenticated with the OpenAI account used by the internal Coordinator.
 - Le dipendenze e i programmi specifici del worker, come `sd-cli.exe` e `audio.cpp`, oltre ai modelli richiesti. I modelli non si installano con `npm`.
 - Le cartelle di lavoro e dei modelli indicate nelle configurazioni. I file sorgente MCP sono sotto `C:\Users\Shadow\.lmstudio`; alcuni percorsi di lavoro e modelli puntano a `C:\AI`.
@@ -444,7 +454,7 @@ npm ci
 
 **Percorso del server:** `C:\Users\Shadow\.lmstudio\project-worker\mcp\server.mjs`.
 
-1. Verificare Node.js e installare le dipendenze eseguendo `npm ci` da `C:\Users\Shadow\.lmstudio\project-worker\mcp`.
+1. Install dependencies with `bun install --frozen-lockfile` da `C:\Users\Shadow\.lmstudio\project-worker\mcp`.
 2. In Bionic, aggiungere un server locale di tipo stdio con comando `node` e argomento `C:\Users\Shadow\.lmstudio\project-worker\mcp\server.mjs`. La cartella di lavoro deve essere `C:\Users\Shadow\.lmstudio\project-worker\mcp`.
 3. Nell’installazione corrente Bionic ha già registrato il Project Worker nel proprio file interno `ng-mcp.json`, con un timeout di 65 minuti per le attese di handoff; non aggiungere una seconda voce né modificare quel file a mano.
 4. Per registrare lo stesso server anche nel Codex CLI, usare:
@@ -461,7 +471,7 @@ Questo server coordina le fasi, ma non genera direttamente immagini o audio. La 
 
 **Percorso del server:** `C:\Users\Shadow\.lmstudio\image-worker\mcp\server.mjs`.
 
-1. Eseguire `npm ci` da `C:\Users\Shadow\.lmstudio\image-worker\mcp`.
+1. Run `bun install --frozen-lockfile` from `C:\Users\Shadow\.lmstudio\image-worker\mcp`.
 2. Verificare il programma `sd-cli.exe`, i checkpoint richiesti e `rclone` con il trasporto `imagecloud:` già configurato.
 3. Aggiungere il server a Codex con il comando:
 
@@ -477,7 +487,7 @@ Il codice MCP e lo staging temporaneo sono sotto `.lmstudio`; `C:\AI\image-worke
 
 **Percorso del server:** `C:\Users\Shadow\.lmstudio\asset-worker\mcp\server.mjs`.
 
-1. Eseguire `npm ci` da `C:\Users\Shadow\.lmstudio\asset-worker\mcp`.
+1. Run `bun install --frozen-lockfile` from `C:\Users\Shadow\.lmstudio\asset-worker\mcp`.
 2. Verificare `rclone` e la configurazione del remote `imagecloud:`. Il worker limita le operazioni remote alla cartella finale `ImageWorker/final`.
 3. Aggiungere il server a Codex:
 
@@ -491,7 +501,7 @@ Il codice MCP e lo staging temporaneo sono sotto `.lmstudio`; `C:\AI\image-worke
 
 **Percorso del server:** `C:\Users\Shadow\.lmstudio\audio\mcp\server.mjs`.
 
-1. Eseguire `npm ci` da `C:\Users\Shadow\.lmstudio\audio\mcp`.
+1. Run `bun install --frozen-lockfile` from `C:\Users\Shadow\.lmstudio\audio\mcp`.
 2. Verificare il runtime `audio.cpp` Vulkan e i modelli installati in `C:\AI\audio-worker\models`. Il worker usa il Python isolato presente nel runtime Stable Audio e i moduli `numpy` e `soundfile` per ispezione e preview; non richiede il comando `python` nel `PATH`.
 3. Per scaricare il modello locale di ascolto in LM Studio usare `lms get --gguf https://huggingface.co/ggml-org/Qwen2.5-Omni-7B-GGUF` e selezionare `Q4_K_M`. Il profilo Bionic con il system prompt si trova sotto `C:\Users\Shadow\.lmstudio\apps\bionic\.internal\user-concrete-model-default-config\ggml-org\Qwen2.5-Omni-7B-GGUF`.
 4. Aggiungere il server a Codex. La configurazione attuale usa `C:\Program Files\nodejs\node.exe`; il comando di registrazione è:
@@ -504,7 +514,7 @@ Il codice MCP e lo staging temporaneo sono sotto `.lmstudio`; `C:\AI\image-worke
 
 ### Controllo e manutenzione
 
-Per vedere i server registrati in Codex usare `codex mcp list`; per i dettagli di un singolo server, `codex mcp get NOME`. Le modifiche alla configurazione Codex richiedono una nuova sessione del client per essere caricate in modo affidabile. Se un server non si avvia, controllare nell’ordine percorso di `server.mjs`, percorso di Node.js, `node_modules`, programmi esterni, modelli e cartelle richieste. Non copiare segreti o credenziali nei file di configurazione o nei log.
+Per vedere i server registrati in Codex usare `codex mcp list`; per i dettagli di un singolo server, `codex mcp get NOME`. Le modifiche alla configurazione Codex richiedono una nuova sessione del client per essere caricate in modo affidabile. Se un server non si avvia, controllare nell’ordine percorso di `server.mjs`, percorso di Bun, `node_modules`, programmi esterni, modelli e cartelle richieste. Non copiare segreti o credenziali nei file di configurazione o nei log.
 
 Gli MCP locali possono eseguire codice e accedere ai percorsi concessi al processo. Installare soltanto il codice conservato nel progetto e controllare i confini dei percorsi prima di allargare permessi o cartelle scrivibili.
 

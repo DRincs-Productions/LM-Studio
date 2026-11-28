@@ -4,9 +4,9 @@
   "version": "0.1.40",
   "identifier": "com.drincs.shadowcontroller",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "bun run --bun dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "bun run --bun build",
     "frontendDist": "../dist"
   },
   "app": {

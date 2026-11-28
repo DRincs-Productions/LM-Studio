@@ -169,7 +169,7 @@ try {
   await record('programmer_implementation', programmer);
   if (programmer.status !== 'completed') throw Error('Programmer did not complete; see manifest');
 
-  let build = runCommand('npm.cmd', ['run', 'build'], gameRoot);
+  let build = runCommand('bun', ['run', '--bun', 'build'], gameRoot);
   await fs.writeFile(path.join(runRoot, 'final-build.log'), build.output + '\n');
   await record('final_build', build);
   for (let attempt = 1; build.exitCode !== 0 && attempt <= 2; attempt++) {
@@ -177,7 +177,7 @@ try {
     const repaired = await call('start_programmer', { filename: projectFile, selection_id: next.selection_id, approval_text: 'APPROVO separatamente la riparazione del build nel progetto temporaneo del test.', implementation_brief: `Fix only the current build errors in ${gameRoot}. Read ${path.join(runRoot, 'final-build.log')}, preserve approved story/assets, and run npm run build.` }, 4 * 60 * 60 * 1000);
     await record(`programmer_build_repair_${attempt}`, repaired);
     if (repaired.status !== 'completed') break;
-    build = runCommand('npm.cmd', ['run', 'build'], gameRoot);
+    build = runCommand('bun', ['run', '--bun', 'build'], gameRoot);
     await fs.writeFile(path.join(runRoot, 'final-build.log'), build.output + '\n');
     await record(`final_build_repair_${attempt}`, build);
   }

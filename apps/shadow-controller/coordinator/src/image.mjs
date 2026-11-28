@@ -64,8 +64,7 @@ async function prepareImage(checkpoint, catalog) {
     model: planner, mcp: { servers: {} }, permissions: deny,
     agents: { 'image-planner': { description: 'Prepare image prompt JSON.', mode: 'primary', model: planner, permissions: deny } },
   }), { flag: 'wx' });
-  const executable = process.env.OPENCODE_EXECUTABLE || (process.platform === 'win32' && process.env.APPDATA
-    ? path.join(process.env.APPDATA, 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe') : 'opencode');
+  const executable = process.env.OPENCODE_EXECUTABLE || 'opencode';
   const plan = run(executable, ['--standalone', 'run', '--model', planner, '--agent', 'image-planner',
     '--format', 'json', 'Prepare the image generation JSON from the supplied skill and request.'],
   { cwd: plannerDir, timeout: 120_000, maxBuffer: 1024 * 1024, windowsHide: true });
