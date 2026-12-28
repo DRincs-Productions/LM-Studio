@@ -25,7 +25,7 @@ The package exposes `shadow-client` for login and account management and `shadow
 
 ## Publishing a release
 
-GitHub Actions publishes this package when a `lib-v<version>` tag is pushed. Set the repository Actions secret `NPM_TOKEN` to an npm publish token. Update both `package.json` and `package-lock.json` to the release version, commit and push the changes, then create and push a matching tag. For example, when both manifests contain `0.1.0`:
+GitHub Actions publishes this package when a `lib-v<version>` tag is pushed. Set the repository Actions secret `NPM_TOKEN` to an npm publish token. Update `package.json` to the release version and refresh `bun.lock` with `bun install`. Commit and push the changes, then create and push a matching tag. CI installs, builds, packs, and publishes with Bun. For example, for version `0.1.0`:
 
 ```powershell
 git tag lib-v0.1.0

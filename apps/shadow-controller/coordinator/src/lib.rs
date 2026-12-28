@@ -3,6 +3,12 @@ use std::{path::Path, sync::Mutex};
 pub mod lora;
 pub mod runtime;
 
+pub(crate) fn javascript_runtime() -> std::ffi::OsString {
+    std::env::var_os("SHADOW_BUN_EXECUTABLE")
+        .or_else(|| std::env::var_os("SHADOW_NODE_EXECUTABLE"))
+        .unwrap_or_else(|| "bun".into())
+}
+
 use chrono::{SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};

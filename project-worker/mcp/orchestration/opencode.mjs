@@ -5,9 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 export const DEFAULT_OPENCODE_MODEL = 'openai/gpt-6-luna';
 
 export function openCodeExecutable() {
-  if (process.env.OPENCODE_EXECUTABLE) return process.env.OPENCODE_EXECUTABLE;
-  if (process.env.APPDATA) return path.join(process.env.APPDATA, 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe');
-  return 'opencode';
+  return process.env.OPENCODE_EXECUTABLE || 'opencode';
 }
 
 export function extractOpenCodeText(output) {

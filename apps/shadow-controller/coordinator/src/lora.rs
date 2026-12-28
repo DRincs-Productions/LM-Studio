@@ -773,7 +773,8 @@ fn launch_preparation(
     let mut worker = python(&trainer_home());
     // Hold the launcher on stdin until it belongs to the job object.
     let mut worker = worker.current_dir(&path).args(["-c",
-        "import subprocess,sys; sys.exit(subprocess.call(['node','prepare.mjs']) if sys.stdin.buffer.read(1)==b'1' else 74)"])
+        "import subprocess,sys; sys.exit(subprocess.call([sys.argv[1],'prepare.mjs']) if sys.stdin.buffer.read(1)==b'1' else 74)"])
+        .arg(crate::javascript_runtime())
         .creation_flags(0x0800_4000)
         .stdin(Stdio::piped()).stdout(log.try_clone()?).stderr(log).spawn()?;
     if let Err(error) = job

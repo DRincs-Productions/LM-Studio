@@ -131,9 +131,7 @@ const sceneIssues = value => {
 const modelRefused = value => /\bI (?:can['’]t|cannot|won['’]t|am unable to) (?:help|provide|rewrite|edit|revise|continue|produce|complete|assist)\b/i.test(value);
 const veniceEditorModel = process.env.SHADOW_OPENCODE_VENICE_MODEL || `venice/${process.env.SHADOW_VENICE_MODEL || 'venice-uncensored-1-2'}`;
 const editWithVenice = async prompt => {
-  const openCode = process.env.OPENCODE_EXECUTABLE || (process.env.APPDATA
-    ? join(process.env.APPDATA, 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe')
-    : 'opencode');
+  const openCode = process.env.OPENCODE_EXECUTABLE || 'opencode';
   const promptPath = `${runDir}/opencode-venice-final-prompt.md`;
   const configPath = `${runDir}/opencode.json`;
   const config = {
@@ -298,9 +296,7 @@ Character voice and scene fit: Make the prose less mechanical and the punctuatio
 Return only the full corrected scene in the required Markdown envelope.`;
     const finalPrompt = `Before editing, load and follow these installed skills with the skill tool: @narration, @expressive-sounds, @scene-craft, @revision-continuity, and @line-editing.\n\n${sceneStyle}\n\n${sharedEditorInstructions}\n\nReview the validation outcomes and complete the bounded final edit, correcting remaining evidence-backed issues under the shared editing rules.\n\n${context}\n\nLATEST USABLE DRAFT:\n${narrative}\n\nReview stage outcomes:\n${JSON.stringify(stages.filter(stage => stage.stage === 'draft_validation'))}`;
     const openCodeModel = 'openai/gpt-6-luna';
-    const openCodeExecutable = process.env.OPENCODE_EXECUTABLE || (process.env.APPDATA
-      ? join(process.env.APPDATA, 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe')
-      : 'opencode');
+    const openCodeExecutable = process.env.OPENCODE_EXECUTABLE || 'opencode';
     const openCodePromptPath = `${runDir}/opencode-final-prompt.md`;
     const openCodeConfig = {
       $schema: 'https://opencode.ai/config.json', mcp: { servers: {} },
