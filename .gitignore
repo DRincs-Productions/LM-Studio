@@ -76,3 +76,6 @@ node_modules
 .firebase/
 *.tsbuildinfo
 /investigation.cany/journal/2026-11-14.jsonl
+*desktop.ini
+*.megaignore
+mega/Rubbish
