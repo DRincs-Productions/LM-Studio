@@ -6,6 +6,13 @@ For every architectural change in this repository, update the root `README.md` i
 
 Before making architectural changes, read the relevant project documentation and preserve existing user work. Keep generated Markdown documentation under `C:\Users\Shadow\.lmstudio`.
 
+## Shadow Controller skills
+
+Keep server-side skills in the repository root skills/ directory (C:\Users\Shadow\.lmstudio\skills). Add each server skill to skills/categories.json.
+
+Keep skills used by the Shadow Client in apps/shadow-client/skills. Include them in the npm package and in the client installer. These paths apply even when the same machine runs both the client and the server.
+
+
 ## Testing installed Shadow Controller updates
 
 To test the installed Windows server updater, publish a stable `server-v<version>` release and wait until GitHub Actions has successfully published its GitHub Release and installer assets. Leave the previous version installed. Fully terminate Shadow Controller from Task Manager, then launch it again from the Start menu or installed shortcut; closing the window only hides it in the notification area. The app checks for a newer signed stable version during startup and installs it in the background, then restarts. Allow a short time for the installer and restart to complete. Verify the new version in the app or `%APPDATA%\com.drincs.shadowcontroller\update.log`. The isolated CI smoke test remains the primary check and verifies no-update startup, automatic upgrade, restart and executable version. Preserve logs and CI evidence if a local update does not complete; do not repeatedly relaunch or reinstall over uncertain state.

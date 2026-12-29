@@ -35,6 +35,7 @@ apps/bionic/settings.json
 image-worker/output
 image-worker/work
 node_modules
+**/dist
 
 # Generated local production/test output; reports and curated samples live in docs/
 /production/
@@ -75,7 +76,4 @@ node_modules
 # Firebase CLI local deployment cache and TypeScript build metadata
 .firebase/
 *.tsbuildinfo
-/investigation.cany/journal/2026-11-14.jsonl
-*desktop.ini
-*.megaignore
-mega/Rubbish
+*investigation.cany
