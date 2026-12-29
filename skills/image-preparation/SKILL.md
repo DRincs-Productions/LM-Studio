@@ -30,3 +30,7 @@ Combine descriptive prose with a few useful visual tags such as cel shading, for
 Choose a ready adapter only when its documented effect directly serves the request. Confirm profile compatibility and use its preferred weight when supplied, within the documented range. Include a documented trigger in the prompt only when it is required for that adapter. Express adapter selection through structured IDs and weights. Never insert loader directives or file paths in prompts. Leave `loras` empty when no ready adapter fits. The RedCraft anatomy slider is pending quality validation and SNOFS is retired. The server independently checks availability, readiness, compatibility and weights.
 
 RedCraft and Krea2 Anime notes are based on the supplied author pages. Shadow settings are runtime presets.
+
+### Hina Tachibana
+
+Route Hina requests to Krea2 Anime. When Hina's adapter is ready in the supplied catalog, select it at 0.85 and use Anime Game CG by default. Honor an explicit style or supported weight override, including a request for the plain Krea2 Anime look. Use the catalog trigger and compatibility limits. Report if the adapter is unavailable.

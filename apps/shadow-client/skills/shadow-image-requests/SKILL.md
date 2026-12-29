@@ -16,3 +16,5 @@ All three tools accept background transparency. If the user asks for a cutout or
 Use `brief` for a chat request or `filePath` for a selected prompt file. Preserve the user's visual requirements, including dimensions, aspect ratio, and any requested LoRA. Shadow Controller interprets those requirements and checks adapter compatibility. Standard output defaults to 1920 × 1080 when the brief gives no size preference.
 
 Follow the shared workflow in [shadow-requests](../shadow-requests/SKILL.md). Use `get_image_result` to retrieve the verified PNG.
+
+For Hina Tachibana, use the anime route and request the registered Hina adapter at weight 0.85 with Anime Game CG treatment by default. Preserve explicit weight and style overrides.
