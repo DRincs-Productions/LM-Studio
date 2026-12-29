@@ -280,7 +280,7 @@ fn execute_opencode_job(
     let model = std::env::var("SHADOW_OPENCODE_MODEL")
         .or_else(|_| std::env::var("SHADOW_COORDINATOR_MODEL"))
         .unwrap_or_else(|_| "openai/gpt-6-luna".to_owned());
-    let mut command = Command::new(opencode);
+    let mut command = background_command(opencode);
     command
         .arg("--standalone")
         .arg("run")
@@ -536,7 +536,7 @@ fn execute_media_job(
     }
     let stdout_path = run_dir.join(format!("{worker}.stdout.txt"));
     let stderr_path = run_dir.join(format!("{worker}.stderr.txt"));
-    let mut child = match Command::new(crate::javascript_runtime())
+    let mut child = match background_command(crate::javascript_runtime())
         .arg(worker_path)
         .arg(&request_path)
         .arg(run_dir)
@@ -777,7 +777,7 @@ fn stop_child(child: &mut std::process::Child, run_dir: &Path) {
 fn stop_media_child(child: &mut std::process::Child, run_dir: &Path, worker: &str) {
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill")
+        let _ = background_command("taskkill")
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -848,7 +848,7 @@ fn run_bounded_output(
     args: &[String],
     timeout: Duration,
 ) -> Result<String, &'static str> {
-    let mut child = Command::new(executable)
+    let mut child = background_command(executable)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -1002,13 +1002,25 @@ fn has_live_tracked_child(run_dir: &Path) -> bool {
     false
 }
 
+fn background_command(executable: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(executable);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 fn tracked_pid_is_alive(pid: u64) -> Option<bool> {
     if pid == 0 {
         return None;
     }
     #[cfg(windows)]
     {
-        let output = Command::new("tasklist")
+        let output = background_command("tasklist")
             .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -1026,7 +1038,7 @@ fn tracked_pid_is_alive(pid: u64) -> Option<bool> {
     }
     #[cfg(not(windows))]
     {
-        let status = Command::new("kill")
+        let status = background_command("kill")
             .args(["-0", &pid.to_string()])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
