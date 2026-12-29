@@ -320,6 +320,7 @@ mod tests {
 pub(crate) struct Scheduler {
     active: Option<Attempt>,
     next_probe: Option<Instant>,
+    low_memory_since: Option<Instant>,
     preparation: Option<(Attempt, String)>,
     last_upload_cleanup: Option<Instant>,
 }
@@ -440,11 +441,22 @@ impl Scheduler {
                         }
                     }
                 }
-                let pressure = !foreground
-                    && !stopping
-                    && eligible
-                    && probe_due(&mut self.next_probe)
-                    && !resources_available(data, false);
+                let pressure = if !foreground && !stopping && eligible && probe_due(&mut self.next_probe) {
+                    match probe_resources(data, false) {
+                        ResourceProbe::Available => {
+                            self.low_memory_since = None;
+                            false
+                        }
+                        ResourceProbe::LowMemory => {
+                            let now = Instant::now();
+                            let since = self.low_memory_since.get_or_insert(now);
+                            now.duration_since(*since) >= Duration::from_secs(30)
+                        }
+                        ResourceProbe::Unavailable => true,
+                    }
+                } else {
+                    false
+                };
                 if foreground || stopping || !eligible || pressure {
                     if pressure {
                         store
@@ -509,7 +521,7 @@ impl Scheduler {
             if !probe_due(&mut self.next_probe) {
                 return Ok(false);
             }
-            if !resources_available(data, true) {
+            if !matches!(probe_resources(data, true), ResourceProbe::Available) {
                 set_state(
                     store,
                     &id,
@@ -519,6 +531,7 @@ impl Scheduler {
                 return Ok(false);
             }
             set_state(store, &id, "running", "Starting OneTrainer")?;
+            self.low_memory_since = None;
             match launch(data, &id, &config) {
                 Ok(attempt) => self.active = Some(attempt),
                 Err(error) => set_state(store, &id, "failed", &error.to_string())?,
@@ -566,15 +579,21 @@ fn python(home: &Path) -> Command {
     command
 }
 
-fn resources_available(data: &Path, starting: bool) -> bool {
+enum ResourceProbe {
+    Available,
+    LowMemory,
+    Unavailable,
+}
+
+fn probe_resources(data: &Path, starting: bool) -> ResourceProbe {
     const PROBE: &str = r#"
 import os, psutil, shutil, subprocess, sys
 starting = sys.argv[2] == "true"
-memory = psutil.virtual_memory()
-if memory.available < memory.total * (0.20 if starting else 0.10):
-    sys.exit(1)
 if shutil.disk_usage(sys.argv[1]).free < (20 if starting else 10) * 1024**3:
     sys.exit(1)
+memory = psutil.virtual_memory()
+if memory.available < (memory.total * 0.20 if starting else 1024**3):
+    sys.exit(2)
 if starting:
     result = subprocess.check_output(
         ['nvidia-smi', '--id=0', '--query-gpu=memory.free,memory.total', '--format=csv,noheader,nounits'],
@@ -584,15 +603,19 @@ if starting:
     if free < total * 0.80:
         sys.exit(1)
 "#;
-    python(&trainer_home())
+    let status = python(&trainer_home())
         .args(["-c", PROBE])
         .arg(data)
         .arg(starting.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+        .status();
+    match status.ok().and_then(|status| status.code()) {
+        Some(0) => ResourceProbe::Available,
+        Some(2) => ResourceProbe::LowMemory,
+        _ => ResourceProbe::Unavailable,
+    }
 }
 
 fn training_workspace(data: &Path, id: &str, revision: u64) -> PathBuf {
