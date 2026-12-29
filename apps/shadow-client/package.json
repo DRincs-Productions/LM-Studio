@@ -1,6 +1,6 @@
 {
   "name": "shadow-controller-mcp-client",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Shadow Controller client CLI and authenticated MCP server",
   "type": "module",
   "repository": {
@@ -15,6 +15,7 @@
   "files": [
     "dist",
     "skills",
+    "postinstall.mjs",
     "README.md"
   ],
   "engines": {
@@ -22,6 +23,7 @@
   },
   "scripts": {
     "build": "tsc --noEmit && tsup src/cli.ts src/server.ts --format esm --clean",
+    "postinstall": "node postinstall.mjs",
     "start": "node dist/cli.js"
   },
   "dependencies": {

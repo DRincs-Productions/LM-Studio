@@ -1,13 +1,44 @@
 #!/usr/bin/env node
 import { clientStatus, enrollClient, login, logout } from "./auth.js";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { callRelay, type RelayMessage } from "./relay-client.js";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+async function loraRequest(message: RelayMessage) {
+  const response = await callRelay(message);
+  if (response.type === "error") {
+    throw new Error(JSON.stringify(response.error));
+  }
+  return z.object({ type: z.literal("lora.result"), result: z.unknown() }).parse(response).result;
+}
+
 async function main(): Promise<void> {
   const command = process.argv[2] ?? "help";
+  if (command === "lora-queue") {
+    const [fileName, requestId, ...extra] = process.argv.slice(3);
+    if (!fileName || !/^[^/\\]{1,115}\.json$/.test(fileName) || !z.string().uuid().safeParse(requestId).success || extra.length) {
+      throw new Error("Usage: shadow-client lora-queue <server-inbox-file.json> <request-uuid>");
+    }
+    const imported = await loraRequest({
+      version: 1, type: "lora.import", messageId: randomUUID(), fileName, requestId,
+    });
+    const parsed = z.object({ job: z.object({ jobId: z.string().uuid() }) }).parse(imported);
+    const jobId = parsed.job.jobId;
+    try {
+      const attached = await loraRequest({
+        version: 1, type: "lora.attach", messageId: randomUUID(), jobId,
+      });
+      console.log(JSON.stringify(attached, null, 2));
+    } catch (error) {
+      throw new Error(`Could not confirm attachment for job ${jobId}. Retry with the same request UUID. ${String(error)}`);
+    }
+    return;
+  }
   if (command === "login") {
     const client = await login();
     console.log(`Signed in as ${client.email}. Client ${client.clientId} is authorized.`);
@@ -52,7 +83,10 @@ async function main(): Promise<void> {
       try {
         const installed = await readFile(destination, "utf8");
         const bundled = await readFile(source, "utf8");
-        if (installed !== bundled) throw new Error(`An existing bundled skill differs and was preserved: ${destination}`);
+        if (installed !== bundled) {
+          console.warn(`An existing bundled skill differs and was preserved: ${destination}`);
+          continue;
+        }
         console.log(`${skill} is already installed at ${destination}`);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -62,7 +96,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  console.log("Shadow Controller client commands:\n  shadow-client install-skill [skill-name]\n  shadow-client login\n  shadow-client register\n  shadow-client status\n  shadow-client logout");
+  console.log("Shadow Controller client commands:\n  shadow-client install-skill [skill-name]\n  shadow-client login\n  shadow-client register\n  shadow-client status\n  shadow-client logout\n  shadow-client lora-queue <server-inbox-file.json> <request-uuid>");
 }
 
 main().catch((error: unknown) => {

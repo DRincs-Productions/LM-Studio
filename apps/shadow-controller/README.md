@@ -28,3 +28,7 @@ bun run --bun dev
 
 Building or running the native Tauri application requires the platform prerequisites, including Rust. GitHub Actions will provide the release builds so end users do not need the Rust toolchain. The server release workflow validates the bundled media workers with Bun before packaging. The Coordinator launches media workers with Bun from the server account’s PATH. Set `SHADOW_BUN_EXECUTABLE` to an absolute path if needed. Installed releases that predate the Bun default use `SHADOW_NODE_EXECUTABLE` to select Bun. OpenCode is resolved from PATH or from `OPENCODE_EXECUTABLE`.
 Before loading the Writer, the Coordinator checks `GET /v1/models`. If a local HTTP endpoint is unavailable, it starts LM Studio with `lms server start` on the configured port, binds it to loopback, and waits for the models endpoint to respond. The default endpoint is `http://127.0.0.1:1234`. Remote endpoints must already be reachable. The API stays running for later jobs.
+
+## OneTrainer from PowerShell
+
+Use the [OneTrainer queue server skill](../../skills/onetrainer-queue/SKILL.md) to submit exports to the Coordinator background queue from PowerShell.

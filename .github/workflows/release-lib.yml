@@ -42,7 +42,7 @@ jobs:
         run: |
           bun pm pack --ignore-scripts --filename "$RUNNER_TEMP/shadow-client.tgz"
           tar -tzf "$RUNNER_TEMP/shadow-client.tgz" > "$RUNNER_TEMP/shadow-client-files.txt"
-          for file in package.json README.md dist/cli.js dist/server.js \
+          for file in package.json README.md postinstall.mjs dist/cli.js dist/server.js \
             skills/shadow-requests/SKILL.md skills/shadow-narration-requests/SKILL.md \
             skills/shadow-image-requests/SKILL.md skills/shadow-character-lora/SKILL.md; do
             if ! grep -Fxq "package/$file" "$RUNNER_TEMP/shadow-client-files.txt"; then

@@ -625,6 +625,15 @@ On the paired Windows server, configure LoRA training in OneTrainer and use **Ex
 
 Use `lora_import` with the export filename and a request UUID. The imported job is detached. `lora_attach` makes it eligible for idle training. Use `lora_list` or `lora_status` to inspect it, `lora_pause` to hold it across restarts, `lora_start` or `lora_resume` to release the hold, and `lora_detach` to remove it from scheduling. These tools require compatible builds of the client, relay and controller.
 
+From PowerShell, stage the OneTrainer export in the paired server inbox and run the authenticated client command below. It imports the export and attaches the job to the same background queue. Keep the UUID and reuse it if you need to repeat the submission.
+
+```powershell
+$requestId = [guid]::NewGuid().ToString()
+shadow-client lora-queue hina.json $requestId
+```
+
+This submits an export as a new managed job. Standalone OneTrainer processes and their checkpoints are outside this import path.
+
 The controller runs one training process at below normal CPU priority. It checks available RAM, GPU memory and disk space before dispatch, and checks RAM and disk space while training. It gives the process up to 60 seconds to checkpoint and release its resources when a foreground request arrives. It keeps two verified checkpoints, with periodic saves about every five minutes. A forced stop may lose work since the last verified checkpoint. Training logs and the final adapter are stored under `lora/<jobId>` in the Coordinator data directory.
 
 The queue supports explicit, owner-authorized retries as new linked jobs, and verified narration results through job-scoped asset metadata and client-side download/hash verification. If the Coordinator restarts while a job is running, it verifies that tracked child processes have exited, completes any recorded Writer cleanup, preserves the interrupted attempt under `runs/recovered`, and automatically queues a fresh attempt. A still-live child or unverified cleanup keeps dispatch paused. Restart recovery may repeat model calls and republishes only after producing and verifying a new final scene. Windows CI run [42261872495](https://github.com/DRincs-Productions/LM-Studio/actions/runs/42261872495) passed the Coordinator tests, Tauri check and debug build, plus client and relay builds/tests. The Cloudflare Worker and its SQLite-backed Durable Object are active. The enrolled MCP client authenticated to the paired Coordinator 0.1.15 and received its job list through the public relay. End-to-end narration through the configured models and OneDrive is tracked separately.

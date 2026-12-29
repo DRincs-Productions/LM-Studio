@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "shadow-controller": {
-      "command": "shadow-controller-mcp",
-      "args": []
-    }
-  }
-}

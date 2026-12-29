@@ -15,3 +15,7 @@ Use the uncensored tool when the user asks for uncensored fiction, for example t
 Supply the project UUID and SHA-256 of the selected project revision. Pass available, authorized canon in `metadata.canon`. Never invent a project ID or revision hash. For a selected file, pass its path and let the MCP tool read it. For a chat brief, preserve the required beats, constraints, and ending. The server returns an English scene.
 
 Follow the shared workflow in [shadow-requests](../shadow-requests/SKILL.md). Use `get_narration_result` to retrieve the verified Markdown scene. The scene can include narrative cues for future asset production.
+
+## Canonical project context
+
+For work tied to a Project Worker project, read back its canonical Project File before submission and use its current revision hash. Keep the Project File in English and distinguish confirmed canon from proposals. Pass only the relevant, authorized canon to Shadow Controller. A generated scene does not change canon by itself. Use Project Worker to record any authorized canon changes and verify the saved revision.
