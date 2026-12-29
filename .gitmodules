@@ -1,0 +1,3 @@
+[submodule "LoRA"]
+	path = LoRA
+	url = https://github.com/DRincs-Productions/LoRA.git
