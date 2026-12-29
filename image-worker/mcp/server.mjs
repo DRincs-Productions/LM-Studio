@@ -28,7 +28,8 @@ const VAE = path.join(SHARED_MODELS, "vae", "qwen_image_vae.safetensors");
 const PROFILES = {
   krea2_turbo: { file: "krea2_turbo_fp8_scaled.safetensors", loadFlag: "--diffusion-model", generator: "normal", style: "standard", steps: 8, cfgScale: 1 },
   redcraft_redmix_hybrid: { file: "redcraftREDMIXHybridA2A_30Krea2.safetensors", loadFlag: "-m", generator: "adult", style: "standard", steps: 12, cfgScale: 1 },
-  krea2_anime_v20: { file: "krea2Anime_v20_fp8.safetensors", loadFlag: "--diffusion-model", generator: "both", style: "anime", steps: 12, cfgScale: 1 }
+  // Preserve the profile ID used by deployed coordinators and adapter catalogs.
+  krea2_anime_v20: { file: "krea2Anime_v30_fp8_e4m3.safetensors", loadFlag: "--diffusion-model", generator: "both", style: "anime", steps: 12, cfgScale: 1 }
 };
 const PROFILE_PATHS = Object.fromEntries(Object.entries(PROFILES).map(([id, profile]) => [id, path.join(MODELS, profile.file)]));
 const LORA_CATALOG = JSON.parse(await fs.readFile(LORA_CATALOG_PATH, "utf8")).loras;

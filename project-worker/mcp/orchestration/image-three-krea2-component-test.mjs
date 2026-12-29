@@ -18,7 +18,7 @@ const negativePrompt = 'minor, underage, childlike features, extra people, dupli
 const candidates = [
   { id: 'krea2_turbo', generator: 'normal', style: 'standard', model: 'C:\\AI\\image-worker\\models\\krea2_turbo_fp8_scaled.safetensors', steps: 8, cfgScale: 1 },
   { id: 'redcraft_redmix_hybrid', generator: 'adult', style: 'standard', adult_model: 'redcraft', model: 'C:\\AI\\image-worker\\models\\redcraftREDMIXHybridA2A_30Krea2.safetensors', steps: 12, cfgScale: 1 },
-  { id: 'krea2_anime_v20', generator: 'normal', style: 'anime', model: 'C:\\AI\\image-worker\\models\\krea2Anime_v20_fp8.safetensors', steps: 12, cfgScale: 1 }
+  { id: 'krea2_anime_v30', generator: 'normal', style: 'anime', model: 'C:\\AI\\image-worker\\models\\krea2Anime_v30_fp8_e4m3.safetensors', steps: 12, cfgScale: 1 }
 ];
 const manifest = {
   runId, inputSeed: seed, createdAt: new Date().toISOString(), mode: 'component', role: 'designer_image_worker',

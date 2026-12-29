@@ -167,7 +167,7 @@ flowchart TD
     O --> C
 ```
 
-Il Disegnatore prepara le immagini coerenti con personaggi, ambienti e momenti narrativi. Il generatore è **`sd-cli.exe`**. La selezione combina stile e contenuto: **Krea2 Turbo** è il profilo standard non anime; **RedCraft v3.0** è il profilo adulto non anime; se il Project File indica lo stile anime, **Krea2 Anime v2.0** prevale sul tipo di contenuto e viene usato sia per immagini normali sia per immagini adulte. Riferimenti: [Krea2 Anime v2.0](https://civitai.red/models/2908999/krea2-anime?modelVersionId=3357716) e [RedCraft v3.0](https://civitai.red/models/958009/redcraft-or-or-hybrid-h3-and-krea2t-and-qw21-fixed-w6a8?modelVersionId=3139241).
+Il Disegnatore prepara le immagini coerenti con personaggi, ambienti e momenti narrativi. Il generatore è **`sd-cli.exe`**. La selezione combina stile e contenuto: **Krea2 Turbo** è il profilo standard non anime; **RedCraft v3.0** è il profilo adulto non anime; se il Project File indica lo stile anime, **Krea2 Anime v3.0** prevale sul tipo di contenuto e viene usato sia per immagini normali sia per immagini adulte. Riferimenti: [Krea2 Anime v3.0](https://civitai.red/models/2908999/krea2-anime?modelVersionId=3435333) e [RedCraft v3.0](https://civitai.red/models/958009/redcraft-or-or-hybrid-h3-and-krea2t-and-qw21-fixed-w6a8?modelVersionId=3139241).
 
 Il LoKR SNOFS è stato rimosso e non rientra più nei profili né nei test pianificati. Le prove precedenti nel percorso `sd-cli` non applicavano i pesi (0/768 tensori) e il sampling falliva; questo esito storico non costituisce una valutazione della qualità visiva del modello.
 
@@ -181,7 +181,7 @@ Nel confronto componenti senza LoRA del 25 ottobre 2026 (`node project-worker/mc
 |---|---|---|
 | Standard prompt preparation | GPT-6 Luna by default through OpenCode | [image-preparation](skills/image-preparation/SKILL.md) |
 | Adult and anime prompt preparation | Venice Uncensored by default through OpenCode | [image-preparation](skills/image-preparation/SKILL.md) |
-| Image generation | Krea2 Turbo for standard, RedCraft v3.0 for adult non-anime, Krea2 Anime v2.0 for anime | [image-preparation](skills/image-preparation/SKILL.md) supplies the model-specific prompt and settings |
+| Image generation | Krea2 Turbo for standard, RedCraft v3.0 for adult non-anime, Krea2 Anime v3.0 for anime | [image-preparation](skills/image-preparation/SKILL.md) supplies the model-specific prompt and settings |
 | Visual review and cutout inspection | GPT-6 Luna for standard, Venice Uncensored by default for adult and anime | [image-cutout-review](skills/image-cutout-review/SKILL.md) for transparency |
 | Background removal and local repair | Rembg, then PhotoCraft for confirmed residue | [image-cutout-review](skills/image-cutout-review/SKILL.md) supplies the repair regions through the review verdict |
 
@@ -303,7 +303,7 @@ La GPU, i modelli e i percorsi del PC cloud devono essere verificati sulla macch
 | Dati o programmi | Destinazione architetturale | Note |
 |---|---|---|
 | Modelli linguistici LM Studio | `C:\Users\Shadow\.lmstudio\models` | Regia e Writer Hemmingway 1 Abliterated Extreme sono modelli locali; Narrative Reviewer Google Gemini tramite OpenCode. |
-| Checkpoint immagini | `C:\AI\image-worker\models` | `krea2_turbo_fp8_scaled.safetensors` (standard), `redcraftREDMIXHybridA2A_30Krea2.safetensors` (adulto non anime) e `krea2Anime_v20_fp8.safetensors` (anime, qualunque rating). Il LoKR SNOFS è stato rimosso e non è più installato né previsto nel flusso immagini. |
+| Checkpoint immagini | `C:\AI\image-worker\models` | `krea2_turbo_fp8_scaled.safetensors` (standard), `redcraftREDMIXHybridA2A_30Krea2.safetensors` (adulto non anime) e `krea2Anime_v30_fp8_e4m3.safetensors` (anime, qualunque rating). Il LoKR SNOFS è stato rimosso e non è più installato né previsto nel flusso immagini. |
 | Encoder e VAE immagini | `C:\Users\Shadow\AppData\Local\Comfy-Desktop\ComfyUI-Shared\models` | `text_encoders\qwen3vl_4b_fp8_scaled.safetensors` e `vae\qwen_image_vae.safetensors`, usati da `sd-cli`; questo percorso contiene solo i componenti condivisi e non implica l’uso di ComfyUI come runtime. Se la cartella condivisa viene rimossa, questi due file dovranno essere ricollocati e aggiornati nella configurazione del Worker. |
 | Eseguibile Image Worker | `C:\Users\Shadow\.lmstudio\image-worker\bin\sd-cli.exe` | Il server MCP risiede in `C:\Users\Shadow\.lmstudio\image-worker\mcp`. |
 | Modelli audio | `C:\AI\audio-worker\models\audio.cpp` | Stable Audio 3 Medium Q8 e Stable Audio 3 Small SFX Q8. |

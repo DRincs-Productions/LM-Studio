@@ -30,7 +30,7 @@ const allCandidates = [
   { id: 'krea2_base', generator: 'normal', style: 'standard', model: 'krea2_turbo_fp8_scaled.safetensors', steps: 8, cfg_scale: 1, prompt: standardPremise },
   { id: 'redcraft', generator: 'adult', style: 'standard', adult_model: 'redcraft', model: 'redcraftREDMIXHybridA2A_30Krea2.safetensors', steps: 12, cfg_scale: 1, prompt: premise },
   { id: 'krea2_snofs', generator: 'adult', style: 'standard', adult_model: 'krea2_snofs', model: 'krea2_turbo_fp8_scaled.safetensors + snofs_krea_v1_5.safetensors (LoKR)', steps: 8, cfg_scale: 1, prompt: premise },
-  { id: 'krea2_anime', generator: 'adult', style: 'anime', model: 'krea2Anime_v20_fp8.safetensors', steps: 12, cfg_scale: 1, prompt: animePrompt }
+  { id: 'krea2_anime', generator: 'adult', style: 'anime', model: 'krea2Anime_v30_fp8_e4m3.safetensors', steps: 12, cfg_scale: 1, prompt: animePrompt }
 ];
 const candidates = onlyCandidate
   ? allCandidates.filter(candidate => candidate.id === onlyCandidate)
