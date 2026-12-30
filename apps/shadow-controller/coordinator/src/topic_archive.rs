@@ -240,7 +240,6 @@ impl Scheduler {
             &topic,
             "--output",
             "downloads",
-            "--upload-social-links",
             "--report-file",
         ];
         let mut command = Command::new(python);
