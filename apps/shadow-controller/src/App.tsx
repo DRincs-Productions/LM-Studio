@@ -456,8 +456,8 @@ function StatusCard({ icon, label, value, detail, tone }: { icon: string; label:
   return <article className="status-card"><div className={`status-icon ${tone}`}>{icon}</div><div className="status-label">{label}</div><strong>{value}</strong><p>{detail}</p></article>;
 }
 
-function SectionPlaceholder({ section }: { section: Section }) {
-  const descriptions: Record<Section, string> = {
+function SectionPlaceholder({ section }: { section: Exclude<Section, "Work Queue"> }) {
+  const descriptions: Record<Exclude<Section, "Work Queue">, string> = {
     Overview: "Workspace overview",
     Jobs: "Submitted generation work and its history will appear here when a Coordinator is connected.",
     Engines: "Configure local generation engines on a paired server.",
