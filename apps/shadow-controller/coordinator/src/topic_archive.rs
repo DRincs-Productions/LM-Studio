@@ -224,6 +224,7 @@ impl Scheduler {
         let mut command = Command::new(python);
         command
             .current_dir(&self.root)
+            .env("PYTHONUTF8", "1")
             .args(args)
             .arg(report)
             .stdin(Stdio::null());
