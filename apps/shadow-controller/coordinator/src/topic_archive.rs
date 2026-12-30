@@ -137,8 +137,7 @@ impl Scheduler {
                 }
                 Some(Phase::Review { topic, output_path }) => {
                     let output = fs::read_to_string(&output_path).unwrap_or_default();
-                    let marker = format!("TOPIC_REVIEW_COMPLETE: {topic}");
-                    if status.success() && output.contains(&marker) {
+                    if status.success() && has_completion_marker(&output, &topic) {
                         if self.state.pending_reviews.front() == Some(&topic) {
                             self.state.pending_reviews.pop_front();
                         }
@@ -527,6 +526,11 @@ fn review_output_path(data_dir: &Path, topic: &str) -> PathBuf {
     data_dir.join(format!("topic-review-{}-{slug}.log", now_seconds()))
 }
 
+fn has_completion_marker(output: &str, topic: &str) -> bool {
+    let expected = format!("TOPIC_REVIEW_COMPLETE: {topic}");
+    output.lines().any(|line| line.trim() == expected)
+}
+
 fn read_state(data_dir: &Path) -> State {
     fs::read(data_dir.join(STATE_FILE))
         .ok()
@@ -561,4 +565,29 @@ fn now_seconds() -> u64 {
 
 fn io_other(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::Other, error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_completion_marker;
+
+    #[test]
+    fn completion_marker_must_be_an_exact_line() {
+        assert!(has_completion_marker(
+            "Review finished.\nTOPIC_REVIEW_COMPLETE: Bianchetta Lacusta\n",
+            "Bianchetta Lacusta"
+        ));
+        assert!(!has_completion_marker(
+            "TOPIC_REVIEW_COMPLETE: Bianchetta Lacusta non stampato.",
+            "Bianchetta Lacusta"
+        ));
+        assert!(!has_completion_marker(
+            "TOPIC_REVIEW_COMPLETE: Bianchetta Lacusta altre note",
+            "Bianchetta Lacusta"
+        ));
+        assert!(!has_completion_marker(
+            "TOPIC_REVIEW_COMPLETE: Bianchetta Lacusta\n",
+            "Another topic"
+        ));
+    }
 }
