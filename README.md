@@ -654,3 +654,10 @@ and temporal matching propose direct comparisons for the online reviewer.
 The reviewer follows the archive instructions and authorizes individual
 removals. The scheduler requires persisted review coverage and a successful
 final synchronization before completing a topic.
+
+When an independently authenticated `telegram_download.session` exists in the
+archive workspace, the idle scheduler can download one additional topic while
+the current topic is under review. Each download has its own report, and completed
+downloads enter the existing serial review queue. Higher priority work stops
+both background processes. Without a separate session the scheduler uses the
+standard serial flow.

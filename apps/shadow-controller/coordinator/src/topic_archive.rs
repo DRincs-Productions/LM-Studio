@@ -46,6 +46,8 @@ pub(crate) struct Scheduler {
     child: Option<Child>,
     phase: Option<Phase>,
     startup_cookie_import_pending: bool,
+    overlap: Option<(Child, String)>,
+    overlap_failed: Option<String>,
 }
 
 impl Scheduler {
@@ -56,17 +58,25 @@ impl Scheduler {
             child: None,
             phase: None,
             startup_cookie_import_pending: true,
+            overlap: None,
+            overlap_failed: None,
         }
     }
 
     /// Returns true while a low-priority child is running or has just started.
     pub(crate) fn tick(&mut self, data_dir: &Path, idle: bool) -> io::Result<bool> {
+        self.set_fingerprint_pause(!idle)?;
         if !idle {
+            self.stop_overlap()?;
             return self.stop_child(data_dir, "Preempted by higher-priority work");
         }
 
+        self.poll_overlap(data_dir)?;
         if let Some(child) = self.child.as_mut() {
             let Some(status) = child.try_wait()? else {
+                if matches!(self.phase, Some(Phase::Review { .. })) {
+                    self.start_overlap(data_dir)?;
+                }
                 return Ok(true);
             };
             self.child = None;
@@ -138,7 +148,7 @@ impl Scheduler {
                 Some(Phase::Review { topic, output_path }) => {
                     let output = fs::read_to_string(&output_path).unwrap_or_default();
                     if status.success() && has_completion_marker(&output, &topic)
-                        && verified_review_result(&self.root, &topic, &output_path) {
+                        && verified_review_result(&self.review_report(&topic), &topic) {
                         if self.state.pending_reviews.front() == Some(&topic) {
                             self.state.pending_reviews.pop_front();
                         }
@@ -149,6 +159,9 @@ impl Scheduler {
                         save_state(data_dir, &self.state)?;
                         log(data_dir, &format!("OpenCode duplicate review completed for topic '{topic}'"));
                         if self.state.pending_reviews.is_empty() {
+                            if self.overlap.is_some() {
+                                return Ok(true);
+                            }
                             return self.finish_topic(data_dir);
                         }
                         return self.start_next_review(data_dir);
@@ -169,10 +182,15 @@ impl Scheduler {
         }
 
         if !self.state.pending_reviews.is_empty() {
+            self.start_overlap(data_dir)?;
             if self.state.retry_after.is_some_and(|time| now_seconds() < time) {
                 return Ok(false);
             }
             return self.start_next_review(data_dir);
+        }
+
+        if self.overlap.is_some() {
+            return Ok(true);
         }
 
         if self.state.current_download.is_some() {
@@ -219,10 +237,102 @@ impl Scheduler {
         Ok(false)
     }
 
+    fn set_fingerprint_pause(&self, paused: bool) -> io::Result<()> {
+        let directory = self.root.join("mcp").join(".state");
+        if !directory.is_dir() {
+            return Ok(());
+        }
+        let path = directory.join("fingerprint-gpu.paused");
+        if paused && !path.exists() {
+            fs::File::create(path)?;
+        } else if !paused && path.exists() {
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn stop(&mut self, data_dir: &Path) -> io::Result<()> {
+        self.set_fingerprint_pause(true)?;
+        self.stop_overlap()?;
         if self.stop_child(data_dir, "Coordinator is stopping")? {
             return Err(io::Error::other("Low-priority topic process is still running"));
         }
+        Ok(())
+    }
+
+    fn overlap_report(&self, topic: &str) -> PathBuf {
+        let key = topic.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        self.root.join("mcp").join(".state").join(format!("topic-overlap-{key}.json"))
+    }
+
+    fn start_overlap(&mut self, data_dir: &Path) -> io::Result<()> {
+        let session = self.root.join("telegram_download.session");
+        if self.overlap.is_some() || !session.is_file() {
+            return Ok(());
+        }
+        let Some(topic) = self.state.pending_downloads.front().cloned() else {
+            return Ok(());
+        };
+        if self.overlap_failed.as_ref() == Some(&topic)
+            || self.state.pending_reviews.contains(&topic)
+            || self.state.current_download.as_ref() == Some(&topic)
+        {
+            return Ok(());
+        }
+        let report = self.overlap_report(&topic);
+        if report.exists() {
+            fs::remove_file(&report)?;
+        }
+        let mut command = Command::new(configured_python(&self.root));
+        command.current_dir(&self.root)
+            .env("PYTHONUTF8", "1")
+            .args(["main.py", "download-topic-folders", "--channel", CHANNEL,
+                   "--topic", &topic, "--output", "downloads", "--keep-social-links",
+                   "--parallel-download", "--session", "telegram_download", "--report-file"])
+            .arg(report)
+            .stdin(Stdio::null());
+        match spawn_logged(command, data_dir) {
+            Ok(child) => {
+                log(data_dir, &format!("Started parallel download for topic '{topic}'"));
+                self.overlap = Some((child, topic));
+            }
+            Err(error) => {
+                self.overlap_failed = Some(topic.clone());
+                log(data_dir, &format!("Parallel download unavailable for '{topic}': {error}"));
+            }
+        }
+        Ok(())
+    }
+
+    fn poll_overlap(&mut self, data_dir: &Path) -> io::Result<()> {
+        let Some((child, _)) = self.overlap.as_mut() else { return Ok(()) };
+        let Some(status) = child.try_wait()? else { return Ok(()) };
+        let (_, topic) = self.overlap.take().expect("parallel download exists");
+        let report = self.overlap_report(&topic);
+        let completed = report_topics_at(&report).is_ok_and(|items| items.iter()
+            .any(|(name, result)| name == &topic && result == "completed"));
+        if status.success() && completed {
+            self.state.pending_downloads.retain(|name| name != &topic);
+            if !self.state.pending_reviews.contains(&topic) {
+                self.state.pending_reviews.push_back(topic.clone());
+            }
+            save_state(data_dir, &self.state)?;
+            log(data_dir, &format!("Parallel download finished for '{topic}'; review queued"));
+        } else {
+            self.overlap_failed = Some(topic.clone());
+            log(data_dir, &format!("Parallel download failed for '{topic}'; kept in regular queue"));
+        }
+        Ok(())
+    }
+
+    fn stop_overlap(&mut self) -> io::Result<()> {
+        if let Some((child, _)) = self.overlap.as_mut() {
+            if child.try_wait()?.is_none() {
+                child.kill()?;
+                child.wait()?;
+            }
+        }
+        self.overlap = None;
         Ok(())
     }
 
@@ -295,11 +405,20 @@ impl Scheduler {
         }
     }
 
+    fn review_report(&self, topic: &str) -> PathBuf {
+        let regular = self.root.join("mcp").join(".state").join(REPORT_FILE);
+        if report_topics_at(&regular).is_ok_and(|items| items.iter().any(|(name, _)| name == topic)) {
+            regular
+        } else {
+            self.overlap_report(topic)
+        }
+    }
+
     fn start_next_review(&mut self, data_dir: &Path) -> io::Result<bool> {
         let Some(topic) = self.state.pending_reviews.front().cloned() else {
             return Ok(false);
         };
-        let report = self.root.join("mcp").join(".state").join(REPORT_FILE);
+        let report = self.review_report(&topic);
         let prompt = format!(
             "Review duplicate media for exactly one recently downloaded Telegram topic: {topic:?}.\n\n\
              Read the attached AGENTS.md and follow its complete numbered-video and duplicate-review procedure.\n\
@@ -466,6 +585,10 @@ fn local_topic_names(root: &Path) -> io::Result<Vec<String>> {
 
 fn report_topics(root: &Path) -> io::Result<Vec<(String, String)>> {
     let path = root.join("mcp").join(".state").join(REPORT_FILE);
+    report_topics_at(&path)
+}
+
+fn report_topics_at(path: &Path) -> io::Result<Vec<(String, String)>> {
     let contents = match fs::read_to_string(path) {
         Ok(contents) => contents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -527,14 +650,15 @@ fn review_output_path(data_dir: &Path, topic: &str) -> PathBuf {
     data_dir.join(format!("topic-review-{}-{slug}.log", now_seconds()))
 }
 
-fn verified_review_result(root: &Path, topic: &str, _output: &Path) -> bool {
-    let download_report = fs::read(root.join("mcp").join(".state").join(REPORT_FILE)).ok()
+fn verified_review_result(report: &Path, topic: &str) -> bool {
+    let download_report = fs::read(report).ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
     let Some(started) = download_report.as_ref()
         .and_then(|value| value["created_at"].as_f64()) else {
         return false;
     };
-    let Ok(records) = fs::read_dir(root.join("mcp").join(".state").join("jobs")) else {
+    let Some(state_dir) = report.parent() else { return false };
+    let Ok(records) = fs::read_dir(state_dir.join("jobs")) else {
         return false;
     };
     let mut latest = None;
