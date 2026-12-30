@@ -34,6 +34,7 @@ struct State {
 
 #[derive(Debug)]
 enum Phase {
+    CookieImport,
     Download { topic: String, signature: String },
     Review { topic: String, output_path: PathBuf },
 }
@@ -44,6 +45,7 @@ pub(crate) struct Scheduler {
     state: State,
     child: Option<Child>,
     phase: Option<Phase>,
+    startup_cookie_import_pending: bool,
 }
 
 impl Scheduler {
@@ -53,6 +55,7 @@ impl Scheduler {
             state: read_state(data_dir),
             child: None,
             phase: None,
+            startup_cookie_import_pending: true,
         }
     }
 
@@ -69,6 +72,17 @@ impl Scheduler {
             self.child = None;
             let phase = self.phase.take();
             match phase {
+                Some(Phase::CookieImport) => {
+                    self.startup_cookie_import_pending = false;
+                    if status.success() {
+                        log(data_dir, "Startup social cookie import completed");
+                    } else {
+                        log(data_dir, &format!(
+                            "Startup social cookie import exited with {status}; topic downloads remain available"
+                        ));
+                    }
+                    return Ok(false);
+                }
                 Some(Phase::Download { topic, signature }) => {
                     self.state.scan_signature = Some(signature);
                     self.state.download_failed = !status.success();
@@ -148,6 +162,10 @@ impl Scheduler {
                 }
                 None => return Ok(false),
             }
+        }
+
+        if self.startup_cookie_import_pending {
+            return self.start_cookie_import(data_dir);
         }
 
         if !self.state.pending_reviews.is_empty() {
@@ -250,6 +268,34 @@ impl Scheduler {
         }
     }
 
+    fn start_cookie_import(&mut self, data_dir: &Path) -> io::Result<bool> {
+        self.startup_cookie_import_pending = false;
+        let cookie_file = self.root.join("cookies.txt");
+        if !cookie_file.is_file() {
+            log(data_dir, "Startup social cookie import skipped: root cookies.txt is missing");
+            return Ok(false);
+        }
+        let mut command = Command::new(configured_python(&self.root));
+        command
+            .current_dir(&self.root)
+            .env("PYTHONUTF8", "1")
+            .args(["main.py", "social-login", "--platform", "all", "--cookie-file"])
+            .arg(cookie_file)
+            .stdin(Stdio::null());
+        match spawn_logged(command, data_dir) {
+            Ok(child) => {
+                self.child = Some(child);
+                self.phase = Some(Phase::CookieImport);
+                log(data_dir, "Started startup social cookie import from root cookies.txt");
+                Ok(true)
+            }
+            Err(error) => {
+                log(data_dir, &format!("Could not start startup social cookie import: {error}"));
+                Ok(false)
+            }
+        }
+    }
+
     fn start_next_review(&mut self, data_dir: &Path) -> io::Result<bool> {
         let Some(topic) = self.state.pending_reviews.front().cloned() else {
             return Ok(false);
@@ -318,6 +364,9 @@ impl Scheduler {
             }
         }
         self.child.take();
+        if matches!(&self.phase, Some(Phase::CookieImport)) {
+            self.startup_cookie_import_pending = true;
+        }
         self.phase = None;
         log(data_dir, reason);
         Ok(false)
