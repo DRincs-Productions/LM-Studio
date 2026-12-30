@@ -5,11 +5,28 @@
       "file": "flaccid_erect_krea2_loraholic.safetensors",
       "minWeight": -6.0,
       "maxWeight": 6.0,
-      "profiles": ["redcraft_redmix_hybrid"],
+      "profiles": [
+        "redcraft_redmix_hybrid"
+      ],
       "generator": "adult",
       "style": "standard",
       "source": "https://civitai.red/models/2832299/flaccid-erection-slider-krea2",
       "validationStatus": "pending_quality_validation"
+    },
+    "hina_krea2": {
+      "file": "hina_krea2_v1.0.0.safetensors",
+      "minWeight": 0.0,
+      "maxWeight": 1.0,
+      "preferredWeight": 0.85,
+      "trigger": "hina",
+      "effect": "Hina Tachibana character identity from Not That, But This",
+      "profiles": [
+        "krea2_anime_v20"
+      ],
+      "generator": "normal",
+      "style": "anime",
+      "source": "https://huggingface.co/BlackRam453/hina",
+      "validationStatus": "ready"
     }
   }
 }

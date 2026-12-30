@@ -33,3 +33,11 @@ Quando viene aggiunta una LoRA:
 5. aggiornare lo stato solo dopo aver conservato manifest, log, output e revisione del test.
 
 Il registro MCP restringe ogni LoRA a un profilo, un tipo di contenuto e uno stile. Non accetta percorsi arbitrari inviati nel prompt.
+
+## Hina Krea2
+
+- Registry ID: hina_krea2. Versioned file: hina_krea2_v1.0.0.safetensors.
+- Route: Krea2 Anime v3 FP8 through Shadow Controller. Trigger: hina.
+- Preferred weight: 0.85. Accepted nonzero range: greater than 0 through 1. Default treatment: Anime Game CG.
+- Status: ready for the anime route. The validation render applied all 768 of 768 adapter tensors at 0.85 and preserved the character's key visual traits.
+- [Model card and verified weights](https://huggingface.co/BlackRam453/hina).

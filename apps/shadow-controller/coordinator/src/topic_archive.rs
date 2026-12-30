@@ -1,0 +1,499 @@
+use std::{
+    collections::VecDeque,
+    env, fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+
+const CHANNEL: &str = "Patatina VIP Forum";
+const DOWNLOAD_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const RETRY_DELAY: Duration = Duration::from_secs(10 * 60);
+const STATE_FILE: &str = "topic-archive-state.json";
+const REPORT_FILE: &str = "topic_download_report.json";
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct State {
+    last_input_signature: Option<String>,
+    last_scan_at: Option<u64>,
+    scan_signature: Option<String>,
+    pending_reviews: VecDeque<String>,
+    pending_downloads: VecDeque<String>,
+    current_download: Option<String>,
+    retry_after: Option<u64>,
+    download_failed: bool,
+}
+
+#[derive(Debug)]
+enum Phase {
+    Download { topic: String, signature: String },
+    Review { topic: String, output_path: PathBuf },
+}
+
+/// Schedules topic downloads below foreground jobs and OneTrainer, then asks OpenCode to review each topic.
+pub(crate) struct Scheduler {
+    root: PathBuf,
+    state: State,
+    child: Option<Child>,
+    phase: Option<Phase>,
+}
+
+impl Scheduler {
+    pub(crate) fn new(data_dir: &Path) -> Self {
+        Self {
+            root: configured_root(),
+            state: read_state(data_dir),
+            child: None,
+            phase: None,
+        }
+    }
+
+    /// Returns true while a low-priority child is running or has just started.
+    pub(crate) fn tick(&mut self, data_dir: &Path, idle: bool) -> io::Result<bool> {
+        if !idle {
+            return self.stop_child(data_dir, "Preempted by higher-priority work");
+        }
+
+        if let Some(child) = self.child.as_mut() {
+            let Some(status) = child.try_wait()? else {
+                return Ok(true);
+            };
+            self.child = None;
+            let phase = self.phase.take();
+            match phase {
+                Some(Phase::Download { topic, signature }) => {
+                    self.state.scan_signature = Some(signature);
+                    self.state.download_failed = !status.success();
+                    let reported = match report_topics(&self.root) {
+                        Ok(topics) => topics,
+                        Err(error) => {
+                            self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+                            save_state(data_dir, &self.state)?;
+                            log(data_dir, &format!("Could not read topic download report: {error}"));
+                            return Ok(false);
+                        }
+                    };
+                    if reported.is_empty() && !status.success() {
+                        self.state.download_failed = false;
+                        self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+                        save_state(data_dir, &self.state)?;
+                        log(data_dir, &format!(
+                            "Topic download pass failed with {status}; retrying after the idle backoff"
+                        ));
+                        return Ok(false);
+                    }
+                    let topic_outcome = reported.iter().find(|(reported_topic, _)| reported_topic == &topic);
+                    if let Some((_, outcome)) = topic_outcome {
+                        self.state.pending_reviews.push_back(topic.clone());
+                        if outcome != "completed" {
+                            self.state.download_failed = true;
+                        }
+                    } else if status.success() {
+                        self.state.current_download = None;
+                    }
+                    self.state.retry_after = None;
+                    if self.state.pending_reviews.is_empty() {
+                        if self.state.current_download.is_none() {
+                            self.finish_topic(data_dir)?;
+                        } else {
+                            self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+                        }
+                        save_state(data_dir, &self.state)?;
+                        log(data_dir, &format!(
+                            "Topic download pass ended with {}; no topic needs duplicate review",
+                            status
+                        ));
+                        return Ok(false);
+                    }
+                    save_state(data_dir, &self.state)?;
+                    log(data_dir, &format!(
+                        "Topic download pass ended with {}; queued {} topic review(s)",
+                        status,
+                        self.state.pending_reviews.len()
+                    ));
+                    return self.start_next_review(data_dir);
+                }
+                Some(Phase::Review { topic, output_path }) => {
+                    let output = fs::read_to_string(&output_path).unwrap_or_default();
+                    let marker = format!("TOPIC_REVIEW_COMPLETE: {topic}");
+                    if status.success() && output.contains(&marker) {
+                        if self.state.pending_reviews.front() == Some(&topic) {
+                            self.state.pending_reviews.pop_front();
+                        }
+                        self.state.retry_after = None;
+                        if !self.state.download_failed {
+                            self.state.current_download = None;
+                        }
+                        save_state(data_dir, &self.state)?;
+                        log(data_dir, &format!("OpenCode duplicate review completed for topic '{topic}'"));
+                        if self.state.pending_reviews.is_empty() {
+                            return self.finish_topic(data_dir);
+                        }
+                        return self.start_next_review(data_dir);
+                    }
+                    self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+                    save_state(data_dir, &self.state)?;
+                    log(data_dir, &format!(
+                        "OpenCode duplicate review for topic '{topic}' did not confirm completion (process {status}); retained for retry"
+                    ));
+                    return Ok(false);
+                }
+                None => return Ok(false),
+            }
+        }
+
+        if !self.state.pending_reviews.is_empty() {
+            if self.state.retry_after.is_some_and(|time| now_seconds() < time) {
+                return Ok(false);
+            }
+            return self.start_next_review(data_dir);
+        }
+
+        if self.state.current_download.is_some() {
+            if self.state.retry_after.is_some_and(|time| now_seconds() < time) {
+                return Ok(false);
+            }
+            let topic = self.state.current_download.clone().expect("checked above");
+            return self.start_download(data_dir, topic, self.state.scan_signature.clone().unwrap_or_default());
+        }
+
+        if let Some(topic) = self.state.pending_downloads.pop_front() {
+            self.state.current_download = Some(topic.clone());
+            self.state.scan_signature = self.state.scan_signature.clone().or(self.state.last_input_signature.clone());
+            save_state(data_dir, &self.state)?;
+            return self.start_download(data_dir, topic, self.state.scan_signature.clone().unwrap_or_default());
+        }
+
+        if self.state.retry_after.is_some_and(|time| now_seconds() < time) {
+            return Ok(false);
+        }
+
+        if !self.root.is_dir() {
+            return Ok(false);
+        }
+        let signature = input_signature(&self.root)?;
+        let changed = self.state.last_input_signature.as_deref() != Some(&signature);
+        let interval_due = self.state.last_scan_at.is_none_or(|last| {
+            now_seconds().saturating_sub(last) >= DOWNLOAD_INTERVAL.as_secs()
+        });
+        if !changed && !interval_due {
+            return Ok(false);
+        }
+        let topics = local_topic_names(&self.root)?;
+        self.state.pending_downloads = topics.into();
+        self.state.scan_signature = Some(signature.clone());
+        save_state(data_dir, &self.state)?;
+        if let Some(topic) = self.state.pending_downloads.pop_front() {
+            self.state.current_download = Some(topic.clone());
+            save_state(data_dir, &self.state)?;
+            return self.start_download(data_dir, topic, signature);
+        }
+        self.finish_scan();
+        save_state(data_dir, &self.state)?;
+        Ok(false)
+    }
+
+    pub(crate) fn stop(&mut self, data_dir: &Path) -> io::Result<()> {
+        if self.stop_child(data_dir, "Coordinator is stopping")? {
+            return Err(io::Error::other("Low-priority topic process is still running"));
+        }
+        Ok(())
+    }
+
+    fn start_download(&mut self, data_dir: &Path, topic: String, signature: String) -> io::Result<bool> {
+        let python = configured_python(&self.root);
+        let report = self.root.join("mcp").join(".state").join(REPORT_FILE);
+        if report.exists() {
+            fs::remove_file(&report)?;
+        }
+        let args = [
+            "main.py",
+            "download-topic-folders",
+            "--channel",
+            CHANNEL,
+            "--topic",
+            &topic,
+            "--output",
+            "downloads",
+            "--upload-social-links",
+            "--report-file",
+        ];
+        let mut command = Command::new(python);
+        command
+            .current_dir(&self.root)
+            .args(args)
+            .arg(report)
+            .stdin(Stdio::null());
+        match spawn_logged(command, data_dir) {
+            Ok(child) => {
+                self.child = Some(child);
+                self.phase = Some(Phase::Download { topic: topic.clone(), signature });
+                self.state.download_failed = false;
+                log(data_dir, &format!("Started idle download for topic '{topic}'"));
+                Ok(true)
+            }
+            Err(error) => {
+                self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+                save_state(data_dir, &self.state)?;
+                log(data_dir, &format!("Could not start topic download process: {error}"));
+                Ok(false)
+            }
+        }
+    }
+
+    fn start_next_review(&mut self, data_dir: &Path) -> io::Result<bool> {
+        let Some(topic) = self.state.pending_reviews.front().cloned() else {
+            return Ok(false);
+        };
+        let report = self.root.join("mcp").join(".state").join(REPORT_FILE);
+        let prompt = format!(
+            "Review duplicate media for exactly one recently downloaded Telegram topic: {topic:?}.\n\n\
+             Read the attached AGENTS.md and follow its complete numbered-video and duplicate-review procedure.\n\
+             The attached topic report identifies the download pass. Use the existing topic-archive MCP tools and the exact topic name above.\n\
+             First recover with jobs() and inspect any existing work for this topic; do not start a concurrent or duplicate review job.\n\
+             Run inspect, examine every numbered video and base with media_preview, repair only verified inferior duplicate copies as AGENTS.md allows, then integrate and run the AI duplicate review.\n\
+             For every pending review group, preview each file and decide conservatively. Keep different or uncertain content.\n\
+             Read all warnings and final sync counts. Do not update Wrangler or GOVD secrets, do not download another topic, do not use shell, and do not reveal cookies.\n\
+             Print the exact final marker TOPIC_REVIEW_COMPLETE: {topic} only after the full required workflow and final sync have succeeded. If anything is blocked or failed, report it and omit the marker."
+        );
+        let mut command = Command::new(
+            env::var_os("OPENCODE_EXECUTABLE").unwrap_or_else(|| "opencode".into()),
+        );
+        command
+            .current_dir(self.root.join("mcp"))
+            .args([
+                "--standalone",
+                "run",
+                "--model",
+                "openai/gpt-6-luna",
+                "--file",
+            ])
+            .arg(self.root.join("AGENTS.md"))
+            .arg("--file")
+            .arg(report)
+            .args(["--title", "Review downloaded topic duplicates", "--auto"])
+            .arg(prompt)
+            .stdin(Stdio::null());
+        let output_path = review_output_path(data_dir, &topic);
+        match spawn_to_path(command, &output_path) {
+            Ok(child) => {
+                self.child = Some(child);
+                self.phase = Some(Phase::Review { topic: topic.clone(), output_path });
+                log(data_dir, &format!("Started OpenCode duplicate review for topic '{topic}'"));
+                Ok(true)
+            }
+            Err(error) => {
+                self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+                save_state(data_dir, &self.state)?;
+                log(data_dir, &format!("Could not start OpenCode duplicate review: {error}"));
+                Ok(false)
+            }
+        }
+    }
+
+    fn stop_child(&mut self, data_dir: &Path, reason: &str) -> io::Result<bool> {
+        let Some(child) = self.child.as_mut() else {
+            return Ok(false);
+        };
+        let already_exited = child.try_wait()?.is_some();
+        if !already_exited {
+            if let Err(error) = child.kill() {
+                if child.try_wait()?.is_none() {
+                    log(data_dir, &format!("Could not stop low-priority child: {error}"));
+                    return Ok(true);
+                }
+            } else if let Err(error) = child.wait() {
+                log(data_dir, &format!("Could not confirm low-priority child exit: {error}"));
+                return Ok(true);
+            }
+        }
+        self.child.take();
+        self.phase = None;
+        log(data_dir, reason);
+        Ok(false)
+    }
+
+    fn finish_scan(&mut self) {
+        if self.state.download_failed {
+            self.state.scan_signature = None;
+            self.state.last_scan_at = None;
+            self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+            self.state.download_failed = false;
+            return;
+        }
+        self.state.last_input_signature = self.state.scan_signature.take();
+        self.state.last_scan_at = Some(now_seconds());
+        self.state.retry_after = None;
+    }
+
+    fn finish_topic(&mut self, data_dir: &Path) -> io::Result<bool> {
+        if self.state.download_failed {
+            self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
+            self.state.download_failed = false;
+        } else {
+            self.state.retry_after = None;
+        }
+        if self.state.current_download.is_some() {
+            if self.state.retry_after.is_some() {
+                save_state(data_dir, &self.state)?;
+                return Ok(false);
+            }
+            let topic = self.state.current_download.clone().expect("checked above");
+            save_state(data_dir, &self.state)?;
+            return self.start_download(data_dir, topic, self.state.scan_signature.clone().unwrap_or_default());
+        }
+        if let Some(topic) = self.state.pending_downloads.pop_front() {
+            self.state.current_download = Some(topic.clone());
+            save_state(data_dir, &self.state)?;
+            return self.start_download(data_dir, topic, self.state.scan_signature.clone().unwrap_or_default());
+        }
+        self.finish_scan();
+        save_state(data_dir, &self.state)?;
+        Ok(false)
+    }
+}
+
+fn configured_root() -> PathBuf {
+    env::var_os("SHADOW_TOPIC_ARCHIVE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"D:\py-cli"))
+}
+
+fn configured_python(root: &Path) -> PathBuf {
+    env::var_os("SHADOW_TOPIC_ARCHIVE_PYTHON")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            #[cfg(windows)]
+            {
+                root.join(".venv").join("Scripts").join("python.exe")
+            }
+            #[cfg(not(windows))]
+            {
+                root.join(".venv").join("bin").join("python")
+            }
+        })
+}
+
+fn input_signature(root: &Path) -> io::Result<String> {
+    let mut names = Vec::new();
+    let topic_root = root.join("downloads").join(CHANNEL);
+    if topic_root.is_dir() {
+        for entry in fs::read_dir(topic_root)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+    }
+    names.sort();
+    let queue = root.join("topic_queue.txt");
+    let queue_text = fs::read_to_string(queue).unwrap_or_default();
+    Ok(format!("{}\n{}", names.join("\n"), queue_text))
+}
+
+fn local_topic_names(root: &Path) -> io::Result<Vec<String>> {
+    let topic_root = root.join("downloads").join(CHANNEL);
+    let mut names = Vec::new();
+    if topic_root.is_dir() {
+        for entry in fs::read_dir(topic_root)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+fn report_topics(root: &Path) -> io::Result<Vec<(String, String)>> {
+    let path = root.join("mcp").join(".state").join(REPORT_FILE);
+    let contents = match fs::read_to_string(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let value: serde_json::Value = serde_json::from_str(&contents).map_err(io_other)?;
+    let Some(entries) = value.get("topics").and_then(serde_json::Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    let mut topics = Vec::new();
+    for entry in entries {
+        if let Some(topic) = entry.get("topic").and_then(serde_json::Value::as_str) {
+            if !topic.trim().is_empty() && !topics.iter().any(|(known, _): &(String, String)| known == topic) {
+                let outcome = entry.get("outcome").and_then(serde_json::Value::as_str).unwrap_or("failed");
+                topics.push((topic.to_string(), outcome.to_string()));
+            }
+        }
+    }
+    Ok(topics)
+}
+
+fn spawn_logged(mut command: Command, data_dir: &Path) -> io::Result<Child> {
+    fs::create_dir_all(data_dir)?;
+    let log_path = data_dir.join("topic-archive.log");
+    let output = fs::OpenOptions::new().create(true).append(true).open(log_path)?;
+    command
+        .stdout(Stdio::from(output.try_clone()?))
+        .stderr(Stdio::from(output));
+    command.spawn()
+}
+
+fn spawn_to_path(mut command: Command, path: &Path) -> io::Result<Child> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let output = fs::File::create(path)?;
+    command
+        .stdout(Stdio::from(output.try_clone()?))
+        .stderr(Stdio::from(output));
+    command.spawn()
+}
+
+fn review_output_path(data_dir: &Path, topic: &str) -> PathBuf {
+    let slug: String = topic
+        .chars()
+        .map(|character| if character.is_ascii_alphanumeric() { character } else { '_' })
+        .take(48)
+        .collect();
+    data_dir.join(format!("topic-review-{}-{slug}.log", now_seconds()))
+}
+
+fn read_state(data_dir: &Path) -> State {
+    fs::read(data_dir.join(STATE_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn save_state(data_dir: &Path, state: &State) -> io::Result<()> {
+    fs::create_dir_all(data_dir)?;
+    let path = data_dir.join(STATE_FILE);
+    let temp = data_dir.join(format!("{STATE_FILE}.tmp"));
+    fs::write(&temp, serde_json::to_vec_pretty(state).map_err(io_other)?)?;
+    fs::rename(temp, path)
+}
+
+fn log(data_dir: &Path, message: &str) {
+    if let Ok(mut output) = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data_dir.join("coordinator.log"))
+    {
+        let _ = writeln!(output, "{:?} [topic archive] {message}", SystemTime::now());
+    }
+}
+
+fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn io_other(error: impl std::fmt::Display) -> io::Error {
+    io::Error::new(io::ErrorKind::Other, error.to_string())
+}

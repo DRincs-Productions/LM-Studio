@@ -34,3 +34,4 @@ RedCraft and Krea2 Anime notes are based on the supplied author pages. Shadow se
 ### Hina Tachibana
 
 Route Hina requests to Krea2 Anime. When Hina's adapter is ready in the supplied catalog, select it at 0.85 and use Anime Game CG by default. Honor an explicit style or supported weight override, including a request for the plain Krea2 Anime look. Use the catalog trigger and compatibility limits. Report if the adapter is unavailable.
+The registered Hina adapter ID is hina_krea2. It is validated for the Krea2 Anime route.

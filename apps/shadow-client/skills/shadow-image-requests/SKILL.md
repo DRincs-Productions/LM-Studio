@@ -18,3 +18,4 @@ Use `brief` for a chat request or `filePath` for a selected prompt file. Preserv
 Follow the shared workflow in [shadow-requests](../shadow-requests/SKILL.md). Use `get_image_result` to retrieve the verified PNG.
 
 For Hina Tachibana, use the anime route and request the registered Hina adapter at weight 0.85 with Anime Game CG treatment by default. Preserve explicit weight and style overrides.
+The registered Hina adapter ID is hina_krea2.

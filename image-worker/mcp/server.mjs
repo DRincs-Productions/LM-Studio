@@ -420,7 +420,7 @@ PATH: ${model}`
 
     const args = [
       profile.loadFlag, model, "--llm", ENCODER, "--vae", VAE, "--lora-model-dir", LORAS,
-      "-p", (background_color ? `${prompt} The entire background is a perfectly uniform flat ${background_color} solid color, evenly lit, with no floor line, cast shadow, objects, texture or gradient.` : prompt) + selectedLoras.map(item => ` <lora:${item.id}:${item.weight}>`).join(""),
+      "-p", (background_color ? `${prompt} The entire background is a perfectly uniform flat ${background_color} solid color, evenly lit, with no floor line, cast shadow, objects, texture or gradient.` : prompt) + selectedLoras.map(item => ` <lora:${path.parse(item.file).name}:${item.weight}>`).join(""),
       "-n", negative_prompt,
       "-W", String(width ?? 1024), "-H", String(height ?? 1024),
       "--steps", String(steps ?? profile.steps),

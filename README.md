@@ -28,6 +28,9 @@ flowchart TD
     R <-->|Approved brief and result via MCP| C[Coordinatore]
     C <-->|Production request and result| PROD
     C -->|Completed artifacts| O[OneDrive]
+    C -.->|Only while foreground jobs and OneTrainer are idle| A[Topic archive queue]
+    A -->|Existing Python CLI| TG[Telegram topics]
+    A -->|After each topic| AI[OpenCode duplicate review]
     subgraph PROD[Production]
         W[Writer]
         D[Designer]
@@ -35,6 +38,8 @@ flowchart TD
     end
     R -->|Separately approved implementation| P[Programmer]
 ```
+
+The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes existing topic folders one at a time through the Python CLI, and lets OpenCode review duplicates after each topic.
 
 ### Regia
 

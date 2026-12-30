@@ -173,9 +173,11 @@ pub fn run_service_with_startup(
     on_started();
     let mut dispatch_blocked = false;
     let mut lora = crate::lora::Scheduler::default();
+    let mut topic_archive = crate::topic_archive::Scheduler::new(data_dir);
 
     loop {
         if lease.stop_requested()? {
+            topic_archive.stop(data_dir)?;
             if lora.tick(data_dir, &store, true, true)? {
                 thread::sleep(Duration::from_millis(250));
                 continue;
@@ -198,7 +200,20 @@ pub fn run_service_with_startup(
         }
         dispatch_blocked = blocked_now;
         let foreground = blocked_now || store.next_queued()?.is_some();
-        if lora.tick(data_dir, &store, foreground, false)? || blocked_now {
+        let lora_active = lora.tick(data_dir, &store, foreground, false)?;
+        let archive_active = if !foreground && !blocked_now && !lora_active {
+            match store.with_background_idle(|| topic_archive.tick(data_dir, true))? {
+                Some(result) => result?,
+                None => topic_archive.tick(data_dir, false)?,
+            }
+        } else {
+            topic_archive.tick(data_dir, false)?
+        };
+        if archive_active {
+            thread::sleep(Duration::from_millis(250));
+            continue;
+        }
+        if lora_active || blocked_now {
             thread::sleep(Duration::from_millis(250));
         } else {
             match store.run_next(|job, store| execute_opencode_job(data_dir, job, store, &lease)) {

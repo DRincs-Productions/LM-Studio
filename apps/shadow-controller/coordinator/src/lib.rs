@@ -2,6 +2,7 @@ use std::{path::Path, sync::Mutex};
 
 pub mod lora;
 pub mod runtime;
+pub(crate) mod topic_archive;
 
 pub(crate) fn javascript_runtime() -> std::ffi::OsString {
     std::env::var_os("SHADOW_BUN_EXECUTABLE")
@@ -578,6 +579,30 @@ impl JobStore {
             .map(Option::flatten)?)
     }
 
+    /// Runs a short low-priority admission action while no foreground job or
+    /// unpaused OneTrainer job is queued or active. Holding the store mutex
+    /// closes the check-to-start race with new submissions.
+    pub fn with_background_idle<F, T>(&self, action: F) -> Result<Option<T>, StoreError>
+    where
+        F: FnOnce() -> T,
+    {
+        let connection = self.connection.lock().map_err(|_| StoreError::LockPoisoned)?;
+        let foreground: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running','cancel_requested'))",
+            [],
+            |row| row.get(0),
+        )?;
+        let trainer: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM lora_jobs WHERE paused=0 AND state IN ('waiting','running','pausing','preparing','ready','uploading'))",
+            [],
+            |row| row.get(0),
+        )?;
+        if foreground || trainer {
+            return Ok(None);
+        }
+        Ok(Some(action()))
+    }
+
     /// Atomically claims the oldest queued job when no job is already active.
     /// Callers must use this method instead of selecting and starting separately.
     pub fn claim_next_queued(&self) -> Result<Option<JobRecord>, StoreError> {
@@ -1148,6 +1173,33 @@ mod tests {
             first.job.job_id
         );
         assert!(second.job.fifo_sequence > first.job.fifo_sequence);
+    }
+
+    #[test]
+    fn background_admission_yields_to_foreground_and_trainer_work() {
+        let store = JobStore::open_in_memory().unwrap();
+        assert_eq!(store.with_background_idle(|| true).unwrap(), Some(true));
+        store.submit(request("request-1", 1)).unwrap();
+        assert!(store.with_background_idle(|| true).unwrap().is_none());
+
+        let trainer = JobStore::open_in_memory().unwrap();
+        trainer
+            .connection
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO lora_jobs(id,uid,client_id,request_id,file_name,config,state) VALUES ('trainer','user','client','request','character','{}','waiting')",
+                [],
+            )
+            .unwrap();
+        assert!(trainer.with_background_idle(|| true).unwrap().is_none());
+        trainer
+            .connection
+            .lock()
+            .unwrap()
+            .execute("UPDATE lora_jobs SET paused=1 WHERE id='trainer'", [])
+            .unwrap();
+        assert_eq!(trainer.with_background_idle(|| true).unwrap(), Some(true));
     }
 
     #[test]
