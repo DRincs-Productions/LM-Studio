@@ -644,3 +644,13 @@ The controller runs one training process at below normal CPU priority. It checks
 The queue supports explicit, owner-authorized retries as new linked jobs, and verified narration results through job-scoped asset metadata and client-side download/hash verification. If the Coordinator restarts while a job is running, it verifies that tracked child processes have exited, completes any recorded Writer cleanup, preserves the interrupted attempt under `runs/recovered`, and automatically queues a fresh attempt. A still-live child or unverified cleanup keeps dispatch paused. Restart recovery may repeat model calls and republishes only after producing and verifying a new final scene. Windows CI run [42261872495](https://github.com/DRincs-Productions/LM-Studio/actions/runs/42261872495) passed the Coordinator tests, Tauri check and debug build, plus client and relay builds/tests. The Cloudflare Worker and its SQLite-backed Durable Object are active. The enrolled MCP client authenticated to the paired Coordinator 0.1.15 and received its job list through the public relay. End-to-end narration through the configured models and OneDrive is tracked separately.
 
 The Cloudflare bootstrap health endpoint is reachable, but its deployed version has no Durable Object binding and is not the relay implementation in this repository. The repository relay remains fail-closed and requires the authentication and live security gates before an active release.
+
+
+### Telegram archive review
+
+The idle topic scheduler delegates downloads and persistent media candidate
+search to the Python archive engine. Content hashes, perceptual fingerprints
+and temporal matching propose direct comparisons for the online reviewer.
+The reviewer follows the archive instructions and authorizes individual
+removals. The scheduler requires persisted review coverage and a successful
+final synchronization before completing a topic.

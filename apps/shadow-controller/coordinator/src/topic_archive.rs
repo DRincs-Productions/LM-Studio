@@ -306,7 +306,8 @@ impl Scheduler {
              The attached topic report identifies the download pass. Use the existing topic-archive MCP tools and the exact topic name above.\n\
              First recover with jobs() and inspect any existing work for this topic; do not start a concurrent or duplicate review job.\n\
              Run inspect, examine every numbered video and base with media_preview, repair only verified inferior duplicate copies as AGENTS.md allows, then integrate and run the AI duplicate review.\n\
-             For every pending review group, preview each file and decide conservatively. Keep different or uncertain content.\n\
+             The default search uses persistent perceptual and temporal fingerprints; PyTorch and OpenCLIP are optional. Read job_status.progress and coverage errors.\n\
+             For every candidate pair, preview both files including endpoints and matched intervals. Use media_preview compare_name for full decoded evidence when needed. Decide one removal at a time under AGENTS.md; keep different or uncertain content and extra footage. Supply remove_message_id from the pending entry for remote deletion.\n\
              Read all warnings and final sync counts. Do not update Wrangler or GOVD secrets, do not download another topic, do not use shell, and do not reveal cookies.\n\
              Print the exact final marker TOPIC_REVIEW_COMPLETE: {topic} only after the full required workflow and final sync have succeeded. If anything is blocked or failed, report it and omit the marker."
         );
@@ -526,8 +527,11 @@ fn review_output_path(data_dir: &Path, topic: &str) -> PathBuf {
     data_dir.join(format!("topic-review-{}-{slug}.log", now_seconds()))
 }
 
-fn verified_review_result(root: &Path, topic: &str, output: &Path) -> bool {
-    let Some(started) = output.metadata().ok().and_then(|m| m.created().ok()) else {
+fn verified_review_result(root: &Path, topic: &str, _output: &Path) -> bool {
+    let download_report = fs::read(root.join("mcp").join(".state").join(REPORT_FILE)).ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let Some(started) = download_report.as_ref()
+        .and_then(|value| value["created_at"].as_f64()) else {
         return false;
     };
     let Ok(records) = fs::read_dir(root.join("mcp").join(".state").join("jobs")) else {
@@ -549,7 +553,6 @@ fn verified_review_result(root: &Path, topic: &str, output: &Path) -> bool {
         }
     }
     let Some((updated, status, path)) = latest else { return false };
-    let started = started.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
     if updated < started || status["state"].as_str() != Some("completed") {
         return false;
     }
@@ -557,6 +560,7 @@ fn verified_review_result(root: &Path, topic: &str, output: &Path) -> bool {
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
     result.is_some_and(|value| {
         value["review_complete"].as_bool() == Some(true)
+            && value["coverage_complete"].as_bool() == Some(true)
             && value["final_sync_failed"].as_u64() == Some(0)
             && value["final_sync_uploaded"].as_u64().is_some()
     })
