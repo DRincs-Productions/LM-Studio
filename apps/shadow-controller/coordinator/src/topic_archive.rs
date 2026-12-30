@@ -7,6 +7,9 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
 use serde::{Deserialize, Serialize};
 
 const CHANNEL: &str = "Patatina VIP Forum";
@@ -14,6 +17,8 @@ const DOWNLOAD_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY_DELAY: Duration = Duration::from_secs(10 * 60);
 const STATE_FILE: &str = "topic-archive-state.json";
 const REPORT_FILE: &str = "topic_download_report.json";
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct State {
@@ -264,7 +269,8 @@ impl Scheduler {
             env::var_os("OPENCODE_EXECUTABLE").unwrap_or_else(|| "opencode".into()),
         );
         command
-            .current_dir(self.root.join("mcp"))
+            // OpenCode loads the project MCP configuration from the workspace root.
+            .current_dir(&self.root)
             .args([
                 "--standalone",
                 "run",
@@ -440,6 +446,7 @@ fn spawn_logged(mut command: Command, data_dir: &Path) -> io::Result<Child> {
     command
         .stdout(Stdio::from(output.try_clone()?))
         .stderr(Stdio::from(output));
+    hide_console(&mut command);
     command.spawn()
 }
 
@@ -451,7 +458,16 @@ fn spawn_to_path(mut command: Command, path: &Path) -> io::Result<Child> {
     command
         .stdout(Stdio::from(output.try_clone()?))
         .stderr(Stdio::from(output));
+    hide_console(&mut command);
     command.spawn()
+}
+
+fn hide_console(command: &mut Command) {
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+
+    #[cfg(not(windows))]
+    let _ = command;
 }
 
 fn review_output_path(data_dir: &Path, topic: &str) -> PathBuf {
