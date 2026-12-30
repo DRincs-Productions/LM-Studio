@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -30,6 +30,8 @@ struct State {
     current_download: Option<String>,
     retry_after: Option<u64>,
     download_failed: bool,
+    #[serde(default)]
+    deferred_reviews: BTreeMap<String, u64>,
 }
 
 #[derive(Debug)]
@@ -147,8 +149,14 @@ impl Scheduler {
                 }
                 Some(Phase::Review { topic, output_path }) => {
                     let output = fs::read_to_string(&output_path).unwrap_or_default();
-                    if status.success() && has_completion_marker(&output, &topic)
-                        && verified_review_result(&self.review_report(&topic), &topic) {
+                    let outcome = persisted_review_result(&self.review_report(&topic), &topic);
+                    let deferred = outcome.as_ref().is_some_and(|value| {
+                        value["review_disposition"].as_str() == Some("deferred_media_errors")
+                            && value["coverage_complete"].as_bool() == Some(false)
+                    });
+                    let completed = status.success() && has_completion_marker(&output, &topic)
+                        && outcome.as_ref().is_some_and(verified_review_result);
+                    if completed || deferred {
                         if self.state.pending_reviews.front() == Some(&topic) {
                             self.state.pending_reviews.pop_front();
                         }
@@ -157,7 +165,14 @@ impl Scheduler {
                             self.state.current_download = None;
                         }
                         save_state(data_dir, &self.state)?;
-                        log(data_dir, &format!("OpenCode duplicate review completed for topic '{topic}'"));
+                        if deferred {
+                            self.state.deferred_reviews.insert(topic.clone(), now_seconds());
+                            log(data_dir, &format!("Review deferred for '{topic}' due to unreadable media; continuing queue"));
+                        } else {
+                            self.state.deferred_reviews.remove(&topic);
+                            log(data_dir, &format!("OpenCode duplicate review completed for topic '{topic}'"));
+                        }
+                        save_state(data_dir, &self.state)?;
                         if self.state.pending_reviews.is_empty() {
                             if self.overlap.is_some() {
                                 return Ok(true);
@@ -424,7 +439,7 @@ impl Scheduler {
              Read the attached AGENTS.md and follow its complete numbered-video and duplicate-review procedure.\n\
              The attached topic report identifies the download pass. Use the existing topic-archive MCP tools and the exact topic name above.\n\
              First recover with jobs() and inspect any existing work for this topic; do not start a concurrent or duplicate review job.\n\
-             Run inspect, examine every numbered video and base with media_preview, repair only verified inferior duplicate copies as AGENTS.md allows, then integrate and run the AI duplicate review.\n\
+             Run inspect, examine every numbered video and base with media_preview, repair only verified inferior duplicate copies as AGENTS.md allows, then integrate and run the AI duplicate review. Preserve unreadable files and record them in the numbered review note; continue reviewing readable candidates. Coverage errors defer final sync and leave the topic eligible for a later pass.\n\
              The default search uses persistent perceptual and temporal fingerprints; PyTorch and OpenCLIP are optional. Read job_status.progress and coverage errors.\n\
              For every candidate pair, preview both files including endpoints and matched intervals. Use media_preview compare_name for full decoded evidence when needed. Decide one removal at a time under AGENTS.md; keep different or uncertain content and extra footage. Supply remove_message_id from the pending entry for remote deletion.\n\
              Read all warnings and final sync counts. Do not update Wrangler or GOVD secrets, do not download another topic, do not use shell, and do not reveal cookies.\n\
@@ -650,16 +665,16 @@ fn review_output_path(data_dir: &Path, topic: &str) -> PathBuf {
     data_dir.join(format!("topic-review-{}-{slug}.log", now_seconds()))
 }
 
-fn verified_review_result(report: &Path, topic: &str) -> bool {
+fn persisted_review_result(report: &Path, topic: &str) -> Option<serde_json::Value> {
     let download_report = fs::read(report).ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
     let Some(started) = download_report.as_ref()
         .and_then(|value| value["created_at"].as_f64()) else {
-        return false;
+        return None;
     };
-    let Some(state_dir) = report.parent() else { return false };
+    let Some(state_dir) = report.parent() else { return None };
     let Ok(records) = fs::read_dir(state_dir.join("jobs")) else {
-        return false;
+        return None;
     };
     let mut latest = None;
     for entry in records.flatten() {
@@ -676,18 +691,20 @@ fn verified_review_result(report: &Path, topic: &str) -> bool {
             latest = Some((updated, status, path));
         }
     }
-    let Some((updated, status, path)) = latest else { return false };
+    let Some((updated, status, path)) = latest else { return None };
     if updated < started || status["state"].as_str() != Some("completed") {
-        return false;
+        return None;
     }
     let result = fs::read(path.join("result.json")).ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
-    result.is_some_and(|value| {
-        value["review_complete"].as_bool() == Some(true)
-            && value["coverage_complete"].as_bool() == Some(true)
-            && value["final_sync_failed"].as_u64() == Some(0)
-            && value["final_sync_uploaded"].as_u64().is_some()
-    })
+    result
+}
+
+fn verified_review_result(value: &serde_json::Value) -> bool {
+    value["review_complete"].as_bool() == Some(true)
+        && value["coverage_complete"].as_bool() == Some(true)
+        && value["final_sync_failed"].as_u64() == Some(0)
+        && value["final_sync_uploaded"].as_u64().is_some()
 }
 
 fn has_completion_marker(output: &str, topic: &str) -> bool {
