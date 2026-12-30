@@ -137,7 +137,8 @@ impl Scheduler {
                 }
                 Some(Phase::Review { topic, output_path }) => {
                     let output = fs::read_to_string(&output_path).unwrap_or_default();
-                    if status.success() && has_completion_marker(&output, &topic) {
+                    if status.success() && has_completion_marker(&output, &topic)
+                        && verified_review_result(&self.root, &topic, &output_path) {
                         if self.state.pending_reviews.front() == Some(&topic) {
                             self.state.pending_reviews.pop_front();
                         }
@@ -523,6 +524,42 @@ fn review_output_path(data_dir: &Path, topic: &str) -> PathBuf {
         .take(48)
         .collect();
     data_dir.join(format!("topic-review-{}-{slug}.log", now_seconds()))
+}
+
+fn verified_review_result(root: &Path, topic: &str, output: &Path) -> bool {
+    let Some(started) = output.metadata().ok().and_then(|m| m.created().ok()) else {
+        return false;
+    };
+    let Ok(records) = fs::read_dir(root.join("mcp").join(".state").join("jobs")) else {
+        return false;
+    };
+    let mut latest = None;
+    for entry in records.flatten() {
+        let path = entry.path();
+        let status = fs::read(path.join("status.json")).ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+        let Some(status) = status else { continue };
+        if status["topic"].as_str() != Some(topic)
+            || status["operation"].as_str() != Some("review") {
+            continue;
+        }
+        let updated = status["updated_at"].as_f64().unwrap_or(0.0);
+        if latest.as_ref().is_none_or(|(time, _, _)| updated > *time) {
+            latest = Some((updated, status, path));
+        }
+    }
+    let Some((updated, status, path)) = latest else { return false };
+    let started = started.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+    if updated < started || status["state"].as_str() != Some("completed") {
+        return false;
+    }
+    let result = fs::read(path.join("result.json")).ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    result.is_some_and(|value| {
+        value["review_complete"].as_bool() == Some(true)
+            && value["final_sync_failed"].as_u64() == Some(0)
+            && value["final_sync_uploaded"].as_u64().is_some()
+    })
 }
 
 fn has_completion_marker(output: &str, topic: &str) -> bool {
