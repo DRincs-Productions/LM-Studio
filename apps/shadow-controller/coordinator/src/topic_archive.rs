@@ -318,7 +318,6 @@ impl Scheduler {
             // OpenCode loads the project MCP configuration from the workspace root.
             .current_dir(&self.root)
             .args([
-                "--standalone",
                 "run",
                 "--model",
                 "openai/gpt-6-luna",
