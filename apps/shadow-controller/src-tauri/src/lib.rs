@@ -4,6 +4,8 @@ mod auth;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod relay;
 
+mod topic_queue;
+
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod relay {
     use std::sync::{Arc, atomic::AtomicBool};
@@ -98,6 +100,8 @@ pub fn run() {
         .manage(CoordinatorState::default())
         .invoke_handler(tauri::generate_handler![
             get_local_status,
+            topic_queue::get_topic_queue,
+            get_workload_snapshot,
             submit_local_job,
             get_local_job,
             list_local_jobs,
@@ -383,6 +387,14 @@ struct NewJob {
     operation: String,
     payload_version: u32,
     payload: serde_json::Value,
+}
+
+#[tauri::command]
+fn get_workload_snapshot(
+    state: tauri::State<'_, CoordinatorState>,
+    app: tauri::AppHandle,
+) -> Result<serde_json::Value, String> {
+    store(&state, &app)?.workload_snapshot().map_err(display_store_error)
 }
 
 fn store(state: &CoordinatorState, app: &tauri::AppHandle) -> Result<Arc<JobStore>, String> {

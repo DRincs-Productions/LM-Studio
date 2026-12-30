@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import "./App.css";
+import { TopicQueue } from "./TopicQueue";
 
-type Section = "Overview" | "Jobs" | "Engines" | "Storage" | "Security";
+type Section = "Overview" | "Jobs" | "Work Queue" | "Engines" | "Storage" | "Security";
 type Job = { jobId: string; operation: string; state: string; createdAt: string; errorCode?: string | null };
 type JobEvent = { eventId: number; eventType: string; occurredAt: string; messageRedacted?: string | null };
 type LocalStatus = { coordinator: string; database: string; databasePath?: string | null };
 type AuthIdentity = { uid: string; email: string };
 type AuthorizedClient = { id: string; displayName: string };
 
-const sections: Section[] = ["Overview", "Jobs", "Engines", "Storage", "Security"];
+const sections: Section[] = ["Overview", "Jobs", "Work Queue", "Engines", "Storage", "Security"];
 
 function App() {
   const [section, setSection] = useState<Section>("Overview");
@@ -185,7 +186,7 @@ function App() {
               onClick={() => setSection(item)}
               type="button"
             >
-              <span className="nav-icon" aria-hidden="true">{["◫", "≡", "⌘", "▧", "◇"][index]}</span>
+              <span className="nav-icon" aria-hidden="true">{["◫", "≡", "⇅", "⌘", "▧", "◇"][index]}</span>
               {item}
               {item === "Jobs" && <span className="nav-count">—</span>}
             </button>
@@ -231,6 +232,7 @@ function App() {
           {section === "Overview"
             ? <Overview authIdentity={authIdentity} authPending={authPending} authMessage={authMessage} serverId={serverId} pairingStatus={pairingStatus} pairingPending={pairingPending} pairingMessage={pairingMessage} onSignIn={() => void signIn()} onCancelSignIn={cancelSignIn} onPair={() => void pairServer()} onUnpair={() => void unpairServer()} />
             : section === "Jobs" ? <Jobs />
+              : section === "Work Queue" ? <TopicQueue coordinatorRunning={coordinatorRunning} />
               : section === "Security" ? <Security identity={authIdentity} pairingStatus={pairingStatus} />
                 : <SectionPlaceholder section={section} />}
         </div>

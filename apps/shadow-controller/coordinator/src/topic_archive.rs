@@ -432,7 +432,7 @@ impl Scheduler {
         let prompt = format!(
             "Review duplicate media for exactly one recently downloaded Telegram topic: {topic:?}.\n\n\
              Read the attached AGENTS.md and follow its complete numbered-video and duplicate-review procedure.\n\
-             The attached topic report identifies the download pass. Use the existing topic-archive MCP tools and the exact topic name above.\n\
+             If a topic report is attached, use it to identify the download pass. Use the existing topic-archive MCP tools and the exact topic name above.\n\
              First recover with jobs() and inspect any existing work for this topic; do not start a concurrent or duplicate review job.\n\
              Run inspect, examine every numbered video and base with media_preview, repair only verified inferior duplicate copies as AGENTS.md allows, then integrate and run the AI duplicate review. Preserve unreadable files and record them in the numbered review note; continue reviewing readable candidates. For a verified unreadable Telegram video, use repair_upload with source, target, message_id and evidence before review. Only use an alternate source when full equivalence is supported. Coverage errors defer final sync and leave the topic eligible for a later pass.\n\
              The default search uses persistent perceptual and temporal fingerprints; PyTorch and OpenCLIP are optional. Read job_status.progress and coverage errors.\n\
@@ -452,12 +452,18 @@ impl Scheduler {
                 "openai/gpt-6-luna",
                 "--file",
             ])
-            .arg(self.root.join("AGENTS.md"))
-            .arg("--file")
-            .arg(report)
+            .arg(self.root.join("AGENTS.md"));
+        if report.is_file() {
+            command.arg("--file").arg(report);
+        }
+        command
             .args(["--title", "Review downloaded topic duplicates", "--auto"])
             .arg(prompt)
             .stdin(Stdio::null());
+        let config = self.root.join("opencode.json");
+        if config.is_file() && env::var_os("OPENCODE_CONFIG").is_none() {
+            command.env("OPENCODE_CONFIG", config);
+        }
         let output_path = review_output_path(data_dir, &topic);
         match spawn_to_path(command, &output_path) {
             Ok(child) => {

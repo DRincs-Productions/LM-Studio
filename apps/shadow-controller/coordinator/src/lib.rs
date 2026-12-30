@@ -709,6 +709,40 @@ impl JobStore {
             .map_err(StoreError::from)
     }
 
+    pub fn workload_snapshot(&self) -> Result<serde_json::Value, StoreError> {
+        let connection = self.connection.lock().map_err(|_| StoreError::LockPoisoned)?;
+        let mut jobs = connection.prepare(
+            "SELECT j.job_id, r.operation, j.state, j.engine, j.created_at, j.started_at, j.error_code
+             FROM jobs j JOIN requests r ON r.job_id = j.job_id
+             WHERE r.operation IN ('narrative.generate', 'image.generate', 'codex.execute')
+             ORDER BY CASE j.state WHEN 'running' THEN 0 WHEN 'cancel_requested' THEN 0
+                                   WHEN 'queued' THEN 1 ELSE 2 END,
+                      CASE WHEN j.state = 'queued' THEN j.fifo_sequence ELSE -j.fifo_sequence END
+             LIMIT 100",
+        )?;
+        let generation = jobs.query_map([], |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?, "operation": row.get::<_, String>(1)?,
+                "state": row.get::<_, String>(2)?, "engine": row.get::<_, Option<String>>(3)?,
+                "created_at": row.get::<_, String>(4)?, "started_at": row.get::<_, Option<String>>(5)?,
+                "error_code": row.get::<_, Option<String>>(6)?,
+            }))
+        })?.collect::<Result<Vec<_>, _>>()?;
+        let mut jobs = connection.prepare(
+            "SELECT id, file_name, state, detail, paused FROM lora_jobs
+             ORDER BY CASE WHEN state = 'running' THEN 0 WHEN state = 'waiting' THEN 1 ELSE 2 END,
+                      rowid DESC LIMIT 100",
+        )?;
+        let training = jobs.query_map([], |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?, "name": row.get::<_, String>(1)?,
+                "state": row.get::<_, String>(2)?, "detail": row.get::<_, Option<String>>(3)?,
+                "paused": row.get::<_, bool>(4)?,
+            }))
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(serde_json::json!({ "generation": generation, "training": training }))
+    }
+
     pub fn list_events(
         &self,
         uid: &str,
