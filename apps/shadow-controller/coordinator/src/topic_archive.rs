@@ -156,7 +156,7 @@ impl Scheduler {
                     });
                     let completed = status.success() && has_completion_marker(&output, &topic)
                         && outcome.as_ref().is_some_and(verified_review_result);
-                    if completed || deferred {
+                    {
                         if self.state.pending_reviews.front() == Some(&topic) {
                             self.state.pending_reviews.pop_front();
                         }
@@ -165,9 +165,9 @@ impl Scheduler {
                             self.state.current_download = None;
                         }
                         save_state(data_dir, &self.state)?;
-                        if deferred {
+                        if !completed {
                             self.state.deferred_reviews.insert(topic.clone(), now_seconds());
-                            log(data_dir, &format!("Review deferred for '{topic}' due to unreadable media; continuing queue"));
+                            log(data_dir, &format!("Review deferred for '{topic}' (media errors: {deferred}, process {status}); continuing queue"));
                         } else {
                             self.state.deferred_reviews.remove(&topic);
                             log(data_dir, &format!("OpenCode duplicate review completed for topic '{topic}'"));
@@ -181,12 +181,7 @@ impl Scheduler {
                         }
                         return self.start_next_review(data_dir);
                     }
-                    self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
-                    save_state(data_dir, &self.state)?;
-                    log(data_dir, &format!(
-                        "OpenCode duplicate review for topic '{topic}' did not confirm completion (process {status}); retained for retry"
-                    ));
-                    return Ok(false);
+
                 }
                 None => return Ok(false),
             }
