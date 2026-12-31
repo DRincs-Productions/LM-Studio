@@ -50,6 +50,14 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
             await self.apply()
         self.client.get_messages.assert_not_called()
 
+    def test_sibling_album_link(self):
+        from topic_review import linked_albums, Engine
+        rows = {"1":dict(grouped_id=1,source_urls=[]),
+                "2":dict(grouped_id=1,source_urls=["https://www.instagram.com/p/demo/"]),
+                "3":dict(grouped_id=2,source_urls=["https://tiktok.com.invalid/"]),
+                "4":dict(grouped_id=None,source_urls=["https://www.tiktok.com/"])}
+        self.assertEqual(linked_albums(Engine().main, rows), {1})
+
     def test_outside_pair(self):
         with self.assertRaises(ValueError):
             validate(dict(verdict="duplicate",remove=["../wrong"],keep="source.jpg",

@@ -13,7 +13,7 @@ import time
 MODEL="venice/openai-gpt-62-sol#low"
 
 sys.path[:0] = [str(Path.cwd() / "mcp"), str(Path.cwd())]
-from core import Engine, CHANNEL, VIDEOS, digest, inside, write_json, read_json
+from core import Engine, CHANNEL, IMAGES, VIDEOS, digest, inside, write_json, read_json
 from dotenv import load_dotenv
 import duplicate_search
 
@@ -130,6 +130,12 @@ def alignment(paths,items,ffmpeg):
                 worst_frame_error=float(delta.max()),audio_correlation=corr)
 
 
+def linked_albums(api,records):
+    return {entry["grouped_id"] for entry in records.values()
+            if entry.get("grouped_id") and any(api.is_social_media_url(url)
+                                               for url in entry.get("source_urls",[]))}
+
+
 def evidence(engine,local,group,records):
     items,images=[],[]
     for x in group:
@@ -142,7 +148,9 @@ def evidence(engine,local,group,records):
         if len(matches)>1 or (matches and matches[0][1]["sha256"]!=info["sha256"]):
             raise ValueError("Ambiguous inventory")
         mid,record=matches[0] if matches else (None,{})
-        items.append(dict(info,message_id=mid,media_id=record.get("media_id")))
+        items.append(dict(info,message_id=mid,media_id=record.get("media_id"),
+                          social_album=path.suffix.lower() in IMAGES and record.get("grouped_id") in engine.albums,
+                          direct_social_link=any(engine.main.is_social_media_url(url) for url in record.get("source_urls",[]))))
         images.append(preview["preview"])
     paths=[inside(local,x["name"]) for x in items]
     comparison=engine.compare_media(*paths)
@@ -204,6 +212,7 @@ class Controller(Engine):
             tid,_=await api._resolve_topic(client,channel,topic)
             self.progress("Reading inventory")
             records=await api._inventory_remote_media(client,channel,tid,local)
+            self.albums=linked_albums(api,records)
             groups,report=await asyncio.to_thread(duplicate_search.scan,local,api._extract_media_properties,api.DUPLICATE_PROGRESS)
             errors=list(report["errors"])
             for index,group in enumerate(groups,1):
@@ -228,6 +237,9 @@ class Controller(Engine):
                 audit(folder,phase="proposal",entries=items,previews=images,comparison=proof,**answer)
                 if answer["remove"]:
                     drop,keep=sorted(items,key=lambda x:x["name"]==answer["keep"])
+                    if drop["social_album"]:
+                        audit(folder,phase="preserved",reason="Protect linked photo album",name=drop["name"])
+                        continue
                     if drop["sha256"]!=keep["sha256"] and not (
                         proof.get("decoded_pixels_identical") or proof.get("identical_decoded_frames_audio_and_timing")
                         or proof.get("aligned_full_sequence")):
