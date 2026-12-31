@@ -170,7 +170,7 @@ impl Scheduler {
                             log(data_dir, &format!("Review deferred for '{topic}' (media errors: {deferred}, process {status}); continuing queue"));
                         } else {
                             self.state.deferred_reviews.remove(&topic);
-                            log(data_dir, &format!("OpenCode duplicate review completed for topic '{topic}'"));
+                            log(data_dir, &format!("controller duplicate review completed for topic '{topic}'"));
                         }
                         save_state(data_dir, &self.state)?;
                         if self.state.pending_reviews.is_empty() {
@@ -428,54 +428,30 @@ impl Scheduler {
         let Some(topic) = self.state.pending_reviews.front().cloned() else {
             return Ok(false);
         };
-        let report = self.review_report(&topic);
-        let prompt = format!(
-            "Review duplicate media for exactly one recently downloaded Telegram topic: {topic:?}.\n\n\
-             Read the attached AGENTS.md and follow its complete numbered-video and duplicate-review procedure.\n\
-             If a topic report is attached, use it to identify the download pass. Use the existing topic-archive MCP tools and the exact topic name above.\n\
-             First recover with jobs() and inspect any existing work for this topic; do not start a concurrent or duplicate review job.\n\
-             Wait for active jobs to finish, including long silent inspections. Run inspect, examine every numbered video and base with media_preview, repair only verified inferior duplicate copies as AGENTS.md allows, then integrate and run the AI duplicate review. When numbered copies are unreadable but the base decodes completely, use repair_upload with source, family_ids from inspection and evidence for one family at a time as described in AGENTS.md. Require byte identity or an exact prefix for every copy. Check job_status for confirmed replacement and deletions before continuing. Preserve unresolved unreadable files and record them in the numbered review note; continue reviewing readable candidates. For a verified unreadable Telegram video, use repair_upload with source, target, message_id and evidence before review. Only use an alternate source when full equivalence is supported. Coverage errors defer final sync and leave the topic eligible for a later pass.\n\
-             The default search uses persistent perceptual and temporal fingerprints; PyTorch and OpenCLIP are optional. Read job_status.progress and coverage errors.\n\
-             For every candidate pair, preview both files including endpoints and matched intervals. Use media_preview compare_name for full decoded evidence when needed. Decide one removal at a time under AGENTS.md; keep different or uncertain content and extra footage. Supply remove_message_id from the pending entry for remote deletion.\n\
-             Read all warnings and final sync counts. Do not update Wrangler or GOVD secrets, do not download another topic, do not use shell, and do not reveal cookies.\n\
-             Print the exact final marker TOPIC_REVIEW_COMPLETE: {topic} only after the full required workflow and final sync have succeeded. If anything is blocked or failed, report it and omit the marker."
-        );
-        let mut command = Command::new(
-            env::var_os("OPENCODE_EXECUTABLE").unwrap_or_else(|| "opencode".into()),
-        );
-        command
-            // OpenCode loads the project MCP configuration from the workspace root.
-            .current_dir(&self.root)
-            .args([
-                "run",
-                "--model",
-                "openai/gpt-6-luna",
-                "--file",
-            ])
-            .arg(self.root.join("AGENTS.md"));
-        if report.is_file() {
-            command.arg("--file").arg(report);
-        }
-        command
-            .args(["--title", "Review downloaded topic duplicates", "--auto"])
-            .arg(prompt)
+        // Ship the worker and its reviewed instructions with the signed release.
+        let worker = data_dir.join("topic_review.py");
+        let skill = data_dir.join("media-duplicate-review.md");
+        fs::write(&worker, include_str!("topic_review.py"))?;
+        fs::write(&skill, include_str!("../../../../skills/media-duplicate-review/SKILL.md"))?;
+        let mut command = Command::new(configured_python(&self.root));
+        command.current_dir(&self.root)
+            .args(["-X", "utf8", "-u"])
+            .arg(worker)
+            .arg(&topic)
+            .arg(skill)
             .stdin(Stdio::null());
-        let config = self.root.join("opencode.json");
-        if config.is_file() && env::var_os("OPENCODE_CONFIG").is_none() {
-            command.env("OPENCODE_CONFIG", config);
-        }
         let output_path = review_output_path(data_dir, &topic);
         match spawn_to_path(command, &output_path) {
             Ok(child) => {
                 self.child = Some(child);
                 self.phase = Some(Phase::Review { topic: topic.clone(), output_path });
-                log(data_dir, &format!("Started OpenCode duplicate review for topic '{topic}'"));
+                log(data_dir, &format!("Started controller duplicate review for topic '{topic}'"));
                 Ok(true)
             }
             Err(error) => {
                 self.state.retry_after = Some(now_seconds().saturating_add(RETRY_DELAY.as_secs()));
                 save_state(data_dir, &self.state)?;
-                log(data_dir, &format!("Could not start OpenCode duplicate review: {error}"));
+                log(data_dir, &format!("Could not start controller duplicate review: {error}"));
                 Ok(false)
             }
         }

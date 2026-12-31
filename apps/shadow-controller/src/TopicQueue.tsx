@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 type QueueSnapshot = {
+  review?: { topic: string; phase: string; model: string; pid: number; updated: number; reason?: string;
+    current?: number; total?: number; name?: string; evidence: string } | null;
   current_download: string | null;
   pending_downloads: string[];
   pending_reviews: string[];
@@ -77,6 +79,9 @@ function TopicPanels({ queue, error, coordinatorRunning }: {
     : downloading ? "Downloading from Telegram"
     : "Waiting for work";
   const activeTopic = reviewing ? queue.pending_reviews[0] : queue.current_download;
+  const review = queue.review;
+  const age = review ? Math.max(0, Math.floor(Date.now() / 1000 - review.updated)) : 0;
+  const live = reviewing && review?.topic === activeTopic;
   const deferred = Object.entries(queue.deferred_reviews).sort((a, b) => b[1] - a[1]);
 
   return (
@@ -85,6 +90,16 @@ function TopicPanels({ queue, error, coordinatorRunning }: {
         <div className="eyebrow">TOPIC ARCHIVE</div>
         <h2>{status}</h2>
         {activeTopic && <p>{activeTopic}</p>}
+        {review && (live || review.reason) && <div className="topic-transfer" role="status">
+          <strong>{live ? "Review" : "Last review"} · {review.topic} · {review.phase}</strong>
+          <small>{review.model} · PID {review.pid} · Updated {dateTime(review.updated)}</small>
+          {review.name && <small>{review.name}</small>}
+          {review.total && review.current != null ? <><small>{review.current} / {review.total}</small>
+            <progress aria-label="Review progress" value={review.current} max={review.total} /></> : null}
+          {review.reason ? <strong>Blocked · {review.reason}</strong> :
+            live && age > 180 && <strong>No progress for {age} s · Check worker log</strong>}
+          <small style={{overflowWrap:"anywhere"}}>Evidence · {review.evidence}</small>
+        </div>}
         {queue.progress && <div className="topic-transfer">
           <strong>{queue.progress.name}</strong>
           <small>{fileSize(queue.progress.received)}

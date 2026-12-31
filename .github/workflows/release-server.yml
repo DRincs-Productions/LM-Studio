@@ -67,6 +67,7 @@ jobs:
         with:
           sparse-checkout: |
             apps/shadow-controller
+            skills/media-duplicate-review
             skills/narration
             skills/image-preparation
             skills/expressive-sounds

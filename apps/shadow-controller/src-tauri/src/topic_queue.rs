@@ -13,6 +13,8 @@ pub struct TopicQueue {
     activity: Option<&'static str>,
     #[serde(skip_deserializing)]
     progress: Option<DownloadProgress>,
+    #[serde(skip_deserializing)]
+    review: Option<serde_json::Value>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -45,7 +47,7 @@ fn recent_activity(path: &Path) -> io::Result<Option<&'static str>> {
             return Some("paused");
         }
         let (_, message) = line.split_once("[topic archive] ")?;
-        if message.starts_with("Started OpenCode duplicate review") {
+        if message.starts_with("Started controller duplicate review") || message.starts_with("Started OpenCode duplicate review") {
             Some("review")
         } else if message.starts_with("Started idle download") {
             Some("download")
@@ -53,7 +55,7 @@ fn recent_activity(path: &Path) -> io::Result<Option<&'static str>> {
             Some("preparing")
         } else if message.starts_with("Preempted") {
             Some("paused")
-        } else if message.starts_with("OpenCode duplicate review")
+        } else if message.starts_with("controller duplicate review") || message.starts_with("OpenCode duplicate review")
             || message.starts_with("Review deferred")
             || message.starts_with("Startup social cookie import completed")
             || message.starts_with("Coordinator is stopping")
@@ -74,6 +76,8 @@ pub fn get_topic_queue(app: tauri::AppHandle) -> Result<TopicQueue, String> {
         Err(error) => return Err(error.to_string()),
     };
     Ok(TopicQueue {
+        review: fs::read(dir.join("review-progress.json")).ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok()),
         progress: state.current_download.as_deref().and_then(download_progress),
         activity: recent_activity(&dir.join("coordinator.log")).ok().flatten(),
         ..state

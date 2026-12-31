@@ -1,0 +1,60 @@
+"""Run from the media toolkit root with the toolkit virtual environment."""
+from pathlib import Path
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from topic_review import apply_one, digest, validate
+
+
+class ReviewTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.entries=[]
+        for name in ("source.jpg","copy.jpg"):
+            path=self.root/name
+            path.write_bytes(b"fixture")
+            self.entries.append(dict(name=name,sha256=digest(path),message_id=123,media_id="456"))
+        self.keep,self.drop=self.entries
+        self.api=SimpleNamespace(MessageEmpty=type(None),get_topic_id=lambda m:1,
+                                 _delete_telegram_message_without_confirm=AsyncMock())
+        self.msg=SimpleNamespace(id=123,media=SimpleNamespace(document=SimpleNamespace(id=456)))
+        self.client=SimpleNamespace(get_messages=AsyncMock(side_effect=[self.msg,None]))
+
+    async def apply(self):
+        return await apply_one(self.api,self.client,None,1,self.root,self.root,self.drop,self.keep)
+
+    async def test_missing_local(self):
+        (self.root/"copy.jpg").unlink()
+        result=await self.apply()
+        self.assertEqual((result["local"],result["remote"]),("absent","deleted"))
+
+    async def test_missing_remote(self):
+        self.client.get_messages=AsyncMock(return_value=None)
+        result=await self.apply()
+        self.assertEqual((result["local"],result["remote"]),("deleted","absent"))
+        self.api._delete_telegram_message_without_confirm.assert_not_called()
+
+    async def test_changed_media(self):
+        self.msg.media.document.id=999
+        with self.assertRaises(ValueError):
+            await self.apply()
+        self.assertTrue((self.root/"copy.jpg").exists())
+
+    async def test_missing_keeper(self):
+        (self.root/"source.jpg").unlink()
+        with self.assertRaises(ValueError):
+            await self.apply()
+        self.client.get_messages.assert_not_called()
+
+    def test_outside_pair(self):
+        with self.assertRaises(ValueError):
+            validate(dict(verdict="duplicate",remove=["../wrong"],keep="source.jpg",
+                          reason="invalid proposal filename"),self.entries)
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -30,7 +30,9 @@ flowchart TD
     C -->|Completed artifacts| O[OneDrive]
     C -.->|Only while foreground jobs and OneTrainer are idle| A[Topic archive queue]
     A -->|Existing Python CLI| TG[Telegram topics]
-    A -->|After each topic| AI[OpenCode duplicate review]
+    A -->|Pair evidence and review skill| AI[Read-only duplicate review]
+    AI -->|Recommendations and reasons| A
+    A -->|Verified individual removals| TG
     subgraph PROD[Production]
         W[Writer]
         D[Designer]
@@ -39,7 +41,7 @@ flowchart TD
     R -->|Separately approved implementation| P[Programmer]
 ```
 
-The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes existing topic folders one at a time through the Python CLI, and lets OpenCode review duplicates after each topic.
+The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes existing topic folders one at a time through the Python CLI, and supplies candidate pairs to a read-only reviewer. The controller records proposals and evidence, verifies identities, applies individual removals through the toolkit and checks the final sync.
 
 ### Regia
 
