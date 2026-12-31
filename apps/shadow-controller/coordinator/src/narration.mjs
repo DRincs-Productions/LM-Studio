@@ -151,7 +151,7 @@ const editWithVenice = async prompt => {
   catch (error) { if (error?.code !== 'EEXIST') throw error; }
   let result;
   try {
-    result = await run(openCode, ['--standalone', 'run', '--model', veniceEditorModel, '--agent', 'venice-reviewer', '--format', 'json', '--file', promptPath, 'Return only the full corrected English Markdown scene.'], {
+    result = await run(openCode, ['--standalone', 'run', '--archived', '--model', veniceEditorModel, '--agent', 'venice-reviewer', '--format', 'json', '--file', promptPath, 'Return only the full corrected English Markdown scene.'], {
       timeout: 120_000,
       max: 4 * 1024 * 1024,
       label: 'opencode-venice-final',
@@ -314,7 +314,7 @@ Return only the full corrected scene in the required Markdown envelope.`;
     if (!useVenice) {
       try {
         await writeFile(openCodePromptPath, finalPrompt, { flag: 'wx' });
-        const stdout = openCodeText((await run(openCodeExecutable, ['--standalone', 'run', '--model', openCodeModel, '--agent', 'reviewer', '--format', 'json', '--file', openCodePromptPath, 'Return only the full corrected English Markdown scene.'], { timeout: 900_000, max: 4 * 1024 * 1024, label: 'opencode-final' }).catch(error => {
+        const stdout = openCodeText((await run(openCodeExecutable, ['--standalone', 'run', '--archived', '--model', openCodeModel, '--agent', 'reviewer', '--format', 'json', '--file', openCodePromptPath, 'Return only the full corrected English Markdown scene.'], { timeout: 900_000, max: 4 * 1024 * 1024, label: 'opencode-final' }).catch(error => {
           const reason = safeFailure(error);
           throw new Error(reason.startsWith('process_') ? reason : 'opencode_failed');
         })).stdout);

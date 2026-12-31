@@ -30,7 +30,7 @@ def recommend(skill, entries, images, comparison):
     # and discards an otherwise valid, read-only recommendation. Preserve the
     # result and let Windows/Python retry cleanup rather than failing the review.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
-        args = [env.get("OPENCODE_EXECUTABLE","opencode"), "run", "--standalone", "--model", MODEL, "--format","json"]
+        args = [env.get("OPENCODE_EXECUTABLE","opencode"), "run", "--standalone", "--archived", "--model", MODEL, "--format","json"]
         for label, src in zip("AB",images):
             path = Path(work) / (label+".jpg")
             path.write_bytes(Path(src).read_bytes())

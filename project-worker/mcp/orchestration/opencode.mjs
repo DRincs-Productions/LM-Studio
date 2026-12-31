@@ -55,7 +55,7 @@ export async function runOpenCode({
   }
 
   const executable = openCodeExecutable();
-  const args = ['--standalone', 'run', '--model', model, '--format', 'json'];
+  const args = ['--standalone', 'run', '--archived', '--model', model, '--format', 'json'];
   if (agent) args.push('--agent', agent);
   if (auto) args.push('--auto');
   for (const file of files) args.push('--file', file);

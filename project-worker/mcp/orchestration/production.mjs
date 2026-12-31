@@ -568,7 +568,7 @@ export async function runGeminiNarrativeReview(prompt, { out, cycle, timeoutMs =
   await fs.writeFile(stem + '.request.md', fullPrompt, { flag: 'wx' });
   const started = Date.now();
   const result = await new Promise((resolve, reject) => {
-    const child = spawn(cli, ['--standalone', 'run', '--model', model, '--agent', 'reviewer', '--format', 'json', '--file', stem + '.request.md', 'Return only the required English review format.'], {
+    const child = spawn(cli, ['--standalone', 'run', '--archived', '--model', model, '--agent', 'reviewer', '--format', 'json', '--file', stem + '.request.md', 'Return only the required English review format.'], {
       cwd: out,
       env: { ...process.env, OPENCODE_CONFIG: configPath },
       windowsHide: true,

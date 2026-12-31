@@ -44,6 +44,8 @@ flowchart TD
 
 The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes topic folders through the Python CLI, and supplies candidate pairs to a read-only reviewer. The Work Queue shows unavailable Telegram attachments and accepts retry requests. The controller records proposals and evidence, verifies identities, applies individual removals through the toolkit and checks the final sync. Shadow Controller routes all GPT calls directly through the OpenAI provider. Dedicated Venice routes use non-GPT models only.
 
+Automatic OpenCode runs started by Shadow Controller, Image Worker, and Project Worker create archived sessions. Their history remains available in OpenCode even when a run is cancelled or interrupted, without adding chats to the active list.
+
 ### Regia
 
 Regia is the creative role the user talks to in ChatGPT Desktop on the client, with Codex providing MCP access. Client-side OpenCode is a future option for the same role. Regia helps define the concept, characters, setting, tone, and visual and sound direction. It consults the canonical Project File and available sources before proposing changes, and asks the user to resolve gaps in canon or scope.
@@ -672,3 +674,9 @@ other files. The scheduler defers review and final sync for the incomplete topic
 and moves on. In **Work Queue → Unavailable Telegram files**, **Retry download**
 queues a fresh attempt for that attachment when the controller is idle. The
 Telegram message is preserved.
+
+The download pass also replaces TikTok and Instagram link messages with the
+original video. It removes a link message only after confirming that all its
+links are represented by videos in the same Telegram topic. Photo posts and
+mixed or unresolved link messages stay in place. This step runs during download,
+so an unrelated unavailable attachment does not make it wait for duplicate review.

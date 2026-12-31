@@ -301,6 +301,7 @@ fn execute_opencode_job(
     command
         .arg("--standalone")
         .arg("run")
+        .arg("--archived")
         .arg("--model")
         .arg(&model)
         .arg("--format")

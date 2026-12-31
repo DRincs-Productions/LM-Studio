@@ -696,7 +696,7 @@ Add a seventh line BACKGROUND_RESIDUE: followed by a JSON array of up to 4 tight
       permissions: [{ action: "*", resource: "*", effect: "deny" }],
     }, null, 2), { flag: "wx" });
     const result = await runProcess(OPEN_CODE, [
-      "--standalone", "run", "--model", OPEN_CODE_MODEL, "--agent", "image-reviewer", "--format", "json",
+      "--standalone", "run", "--archived", "--model", OPEN_CODE_MODEL, "--agent", "image-reviewer", "--format", "json",
       "--file", resolved, ...(evidencePath ? ["--file", evidencePath] : []), "--file", requestPath, "Evaluate the attached image and follow the attached review request exactly.",
     ], { timeoutMs: OPEN_CODE_TIMEOUT_MS, cwd: reviewDirectory });
 

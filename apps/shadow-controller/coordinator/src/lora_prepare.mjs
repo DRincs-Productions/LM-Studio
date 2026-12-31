@@ -85,7 +85,7 @@ for (const line of (description ?? '').split(/\r?\n/)) {
   const flagged = /^(unusual outfit|unusual object|unusual feature):\s*([^<>\x00]{1,80})$/i.exec(line.trim());
   if (flagged && flagged[2].trim()) variations.set(flagged[1].toLowerCase(), flagged[2].trim());
 }
-const captionRun = command(executable, ['--standalone', 'run', '--model', model, '--agent', 'lora-caption',
+const captionRun = command(executable, ['--standalone', 'run', '--archived', '--model', model, '--agent', 'lora-caption',
   '--format', 'json', '--file', path.resolve('caption-reference.png'), '--',
   `Return a single JSON object with framing, angle, pose, expression, and visibleVariations.
 Choose up to two exact pose values from: ${poses.join(', ')}. Use an empty array if unsure.
