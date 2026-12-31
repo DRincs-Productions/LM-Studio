@@ -10,7 +10,7 @@ import tempfile
 import uuid
 import time
 
-MODEL="openai/gpt-6-sol"
+MODEL="openai/gpt-6-luna"
 
 sys.path[:0] = [str(Path.cwd() / "mcp"), str(Path.cwd())]
 from core import Engine, CHANNEL, IMAGES, VIDEOS, digest, inside, write_json, read_json
