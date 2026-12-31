@@ -30,6 +30,7 @@ flowchart TD
     C -->|Completed artifacts| O[OneDrive]
     C -.->|Only while foreground jobs and OneTrainer are idle| A[Topic archive queue]
     A -->|Existing Python CLI| TG[Telegram topics]
+    A <-->|Unavailable files and retry requests| Q[Work Queue]
     A -->|Pair evidence and review skill| AI[Read-only duplicate review]
     AI -->|Recommendations and reasons| A
     A -->|Verified individual removals| TG
@@ -41,7 +42,7 @@ flowchart TD
     R -->|Separately approved implementation| P[Programmer]
 ```
 
-The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes existing topic folders one at a time through the Python CLI, and supplies candidate pairs to a read-only reviewer. The controller records proposals and evidence, verifies identities, applies individual removals through the toolkit and checks the final sync.
+The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes topic folders through the Python CLI, and supplies candidate pairs to a read-only reviewer. The Work Queue shows unavailable Telegram attachments and accepts retry requests. The controller records proposals and evidence, verifies identities, applies individual removals through the toolkit and checks the final sync.
 
 ### Regia
 
@@ -663,3 +664,11 @@ the current topic is under review. Each download has its own report, and complet
 downloads enter the existing serial review queue. Higher priority work stops
 both background processes. Without a separate session the scheduler uses the
 standard serial flow.
+
+With the current Python archive toolkit, an interrupted attachment gets one
+automatic fresh download after its partial checkpoint is cleared. If it still
+fails, the toolkit records the unavailable attachment and continues downloading
+other files. The scheduler defers review and final sync for the incomplete topic
+and moves on. In **Work Queue → Unavailable Telegram files**, **Retry download**
+queues a fresh attempt for that attachment when the controller is idle. The
+Telegram message is preserved.

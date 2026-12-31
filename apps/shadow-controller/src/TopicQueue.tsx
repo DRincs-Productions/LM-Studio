@@ -8,6 +8,9 @@ type QueueSnapshot = {
   pending_downloads: string[];
   pending_reviews: string[];
   deferred_reviews: Record<string, number>;
+  deferred_media: { topic: string; files: Record<string, {
+    message_id: number; name: string; reason: string; updated_at: number; retry_queued: boolean;
+  }> }[];
   retry_after: number | null;
   progress: { message_id: number; name: string; received: number; total: number | null; updated_at: number } | null;
   activity: "download" | "review" | "preparing" | "paused" | "waiting" | null;
@@ -66,7 +69,19 @@ export function TopicQueue({ coordinatorRunning }: { coordinatorRunning: boolean
 function TopicPanels({ queue, error, coordinatorRunning }: {
   queue: QueueSnapshot; error: boolean; coordinatorRunning: boolean;
 }) {
-
+  const [submitting, setSubmitting] = useState<string | null>(null);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  async function retry(topic: string, messageId: number) {
+    setSubmitting(`${topic}:${messageId}`);
+    setRetryError(null);
+    try {
+      await invoke("retry_topic_media", { topic, messageId });
+    } catch (error) {
+      setRetryError(String(error));
+    } finally {
+      setSubmitting(null);
+    }
+  }
   const activity = coordinatorRunning ? queue.activity : null;
   const reviewing = activity === "review" && queue.pending_reviews.length > 0;
   const downloading = activity === "download" && !!queue.current_download;
@@ -123,6 +138,23 @@ function TopicPanels({ queue, error, coordinatorRunning }: {
       <section className="topic-queue-panel">
         <h2>Deferred reviews ({deferred.length})</h2>
         {deferred.length ? <ul>{deferred.map(([topic, time]) => <li key={topic}>{topic}<small>{dateTime(time)}</small></li>)}</ul> : <p>No deferred reviews.</p>}
+      </section>
+      <section className="topic-queue-panel">
+        <h2>Unavailable Telegram files</h2>
+        {retryError && <p role="alert">{retryError}</p>}
+        {queue.deferred_media.length ? <ul>{queue.deferred_media.flatMap(({ topic, files }) =>
+          Object.values(files).map(file => {
+            const key = `${topic}:${file.message_id}`;
+            return <li key={key}>
+              <strong>{topic} · {file.name}</strong>
+              <small>Message {file.message_id} · {file.reason} · {dateTime(file.updated_at)}</small>
+              <button type="button" disabled={file.retry_queued || submitting !== null}
+                onClick={() => void retry(topic, file.message_id)}>
+                {file.retry_queued ? "Retry queued" : submitting === key ? "Queuing retry…" : "Retry download"}
+              </button>
+            </li>;
+          })
+        )}</ul> : <p>No unavailable files.</p>}
       </section>
     </div>
   );

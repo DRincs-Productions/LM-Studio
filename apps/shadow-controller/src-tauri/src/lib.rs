@@ -101,6 +101,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_local_status,
             topic_queue::get_topic_queue,
+            topic_queue::retry_topic_media,
             get_workload_snapshot,
             submit_local_job,
             get_local_job,

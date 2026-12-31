@@ -11,6 +11,7 @@ use std::{
 use std::os::windows::process::CommandExt;
 
 use serde::{Deserialize, Serialize};
+use crate::deferred_media::deferred_topics;
 
 const CHANNEL: &str = "Patatina VIP Forum";
 const DOWNLOAD_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -117,6 +118,14 @@ impl Scheduler {
                         return Ok(false);
                     }
                     let topic_outcome = reported.iter().find(|(reported_topic, _)| reported_topic == &topic);
+                    if topic_outcome.is_some_and(|(_, outcome)| outcome == "deferred_media") {
+                        self.state.deferred_reviews.insert(topic.clone(), now_seconds());
+                        self.state.current_download = None;
+                        self.state.download_failed = false;
+                        save_state(data_dir, &self.state)?;
+                        log(data_dir, &format!("Review deferred for '{topic}' (unavailable Telegram media); continuing queue"));
+                        return self.finish_topic(data_dir);
+                    }
                     if let Some((_, outcome)) = topic_outcome {
                         self.state.pending_reviews.push_back(topic.clone());
                         if outcome != "completed" {
@@ -211,7 +220,11 @@ impl Scheduler {
             return self.start_download(data_dir, topic, self.state.scan_signature.clone().unwrap_or_default());
         }
 
-        if let Some(topic) = self.state.pending_downloads.pop_front() {
+        let retry_topic = deferred_topics(&self.root).into_iter()
+            .find(|topic| topic.files.values().any(|file| file.retry_queued))
+            .map(|topic| topic.topic);
+        if let Some(topic) = retry_topic.or_else(|| self.state.pending_downloads.pop_front()) {
+            self.state.pending_downloads.retain(|name| name != &topic);
             self.state.current_download = Some(topic.clone());
             self.state.scan_signature = self.state.scan_signature.clone().or(self.state.last_input_signature.clone());
             save_state(data_dir, &self.state)?;
@@ -296,6 +309,7 @@ impl Scheduler {
         let mut command = Command::new(configured_python(&self.root));
         command.current_dir(&self.root)
             .env("PYTHONUTF8", "1")
+            .env("SHADOW_DEFER_FAILED_MEDIA", "1")
             .args(["main.py", "download-topic-folders", "--channel", CHANNEL,
                    "--topic", &topic, "--output", "downloads", "--keep-social-links",
                    "--parallel-download", "--session", "telegram_download", "--report-file"])
@@ -319,9 +333,14 @@ impl Scheduler {
         let Some(status) = child.try_wait()? else { return Ok(()) };
         let (_, topic) = self.overlap.take().expect("parallel download exists");
         let report = self.overlap_report(&topic);
-        let completed = report_topics_at(&report).is_ok_and(|items| items.iter()
-            .any(|(name, result)| name == &topic && result == "completed"));
-        if status.success() && completed {
+        let outcome = report_topics_at(&report).ok().and_then(|items| items.into_iter()
+            .find(|(name, _)| name == &topic).map(|(_, outcome)| outcome));
+        if status.success() && outcome.as_deref() == Some("deferred_media") {
+            self.state.pending_downloads.retain(|name| name != &topic);
+            self.state.deferred_reviews.insert(topic.clone(), now_seconds());
+            save_state(data_dir, &self.state)?;
+            log(data_dir, &format!("Review deferred for '{topic}' (unavailable Telegram media); continuing queue"));
+        } else if status.success() && outcome.as_deref() == Some("completed") {
             self.state.pending_downloads.retain(|name| name != &topic);
             if !self.state.pending_reviews.contains(&topic) {
                 self.state.pending_reviews.push_back(topic.clone());
@@ -367,6 +386,7 @@ impl Scheduler {
         command
             .current_dir(&self.root)
             .env("PYTHONUTF8", "1")
+            .env("SHADOW_DEFER_FAILED_MEDIA", "1")
             .args(args)
             .arg(report)
             .stdin(Stdio::null());
@@ -511,10 +531,9 @@ impl Scheduler {
             save_state(data_dir, &self.state)?;
             return self.start_download(data_dir, topic, self.state.scan_signature.clone().unwrap_or_default());
         }
-        if let Some(topic) = self.state.pending_downloads.pop_front() {
-            self.state.current_download = Some(topic.clone());
+        if !self.state.pending_downloads.is_empty() {
             save_state(data_dir, &self.state)?;
-            return self.start_download(data_dir, topic, self.state.scan_signature.clone().unwrap_or_default());
+            return Ok(false);
         }
         self.finish_scan();
         save_state(data_dir, &self.state)?;

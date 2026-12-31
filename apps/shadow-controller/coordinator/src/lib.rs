@@ -3,6 +3,7 @@ use std::{path::Path, sync::Mutex};
 pub mod lora;
 pub mod runtime;
 pub(crate) mod topic_archive;
+mod deferred_media;
 
 pub(crate) fn javascript_runtime() -> std::ffi::OsString {
     std::env::var_os("SHADOW_BUN_EXECUTABLE")

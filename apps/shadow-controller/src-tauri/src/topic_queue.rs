@@ -1,5 +1,9 @@
-use std::{env, collections::BTreeMap, fs::{self, File}, io::{self, Read, Seek, SeekFrom}, path::Path};
+use std::{env, collections::BTreeMap, fs::{self, File}, io::{self, Read, Seek, SeekFrom}, path::{Path, PathBuf}};
 use tauri::Manager;
+
+#[path = "../../coordinator/src/deferred_media.rs"]
+mod deferred_media;
+use deferred_media::{DeferredTopic, deferred_topics, retry_dir};
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 #[serde(default)]
@@ -15,6 +19,8 @@ pub struct TopicQueue {
     progress: Option<DownloadProgress>,
     #[serde(skip_deserializing)]
     review: Option<serde_json::Value>,
+    #[serde(skip_deserializing)]
+    deferred_media: Vec<DeferredTopic>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -26,11 +32,14 @@ struct DownloadProgress {
     updated_at: f64,
 }
 
-fn download_progress(topic: &str) -> Option<DownloadProgress> {
+fn archive_root() -> PathBuf {
+    env::var_os("SHADOW_TOPIC_ARCHIVE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"D:\py-cli"))
+}
+
+fn download_progress(root: &Path, topic: &str) -> Option<DownloadProgress> {
     let name: String = topic.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
-    let root = env::var_os("SHADOW_TOPIC_ARCHIVE_ROOT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(r"D:\py-cli"));
     let path = root.join("mcp").join(".state").join(format!("topic-progress-{name}.json"));
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
@@ -70,6 +79,7 @@ fn recent_activity(path: &Path) -> io::Result<Option<&'static str>> {
 #[tauri::command]
 pub fn get_topic_queue(app: tauri::AppHandle) -> Result<TopicQueue, String> {
     let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    let root = archive_root();
     let state = match fs::read(dir.join("topic-archive-state.json")) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| error.to_string())?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => TopicQueue::default(),
@@ -78,8 +88,24 @@ pub fn get_topic_queue(app: tauri::AppHandle) -> Result<TopicQueue, String> {
     Ok(TopicQueue {
         review: fs::read(dir.join("review-progress.json")).ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok()),
-        progress: state.current_download.as_deref().and_then(download_progress),
+        progress: state.current_download.as_deref().and_then(|topic| download_progress(&root, topic)),
+        deferred_media: deferred_topics(&root),
         activity: recent_activity(&dir.join("coordinator.log")).ok().flatten(),
         ..state
     })
+}
+
+#[tauri::command]
+pub fn retry_topic_media(topic: String, message_id: u64) -> Result<(), String> {
+    let root = archive_root();
+    if !deferred_topics(&root).iter().any(|entry| entry.topic == topic && entry.files.contains_key(&message_id)) {
+        return Err("This Telegram attachment is no longer deferred.".to_string());
+    }
+    let directory = retry_dir(&root, &topic);
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    match File::create_new(directory.join(message_id.to_string())) {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
 }

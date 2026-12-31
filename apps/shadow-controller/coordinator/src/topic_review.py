@@ -211,7 +211,15 @@ class Controller(Engine):
             channel=await api._resolve_channel(client,CHANNEL)
             tid,_=await api._resolve_topic(client,channel,topic)
             self.progress("Reading inventory")
-            records=await api._inventory_remote_media(client,channel,tid,local)
+            if hasattr(api,"deferred_media_path"):
+                failure_path=api.deferred_media_path(self.data,topic)
+                records=await api._inventory_remote_media(client,channel,tid,local,deferred=(failure_path,topic))
+                failures=json.loads(failure_path.read_text(encoding="utf8"))["files"] if failure_path.is_file() else {}
+                if failures:
+                    return dict(review_complete=False,coverage_complete=False,
+                                coverage_errors=list(failures.values()),review_disposition="deferred_media_errors")
+            else:
+                records=await api._inventory_remote_media(client,channel,tid,local)
             self.albums=linked_albums(api,records)
             groups,report=await asyncio.to_thread(duplicate_search.scan,local,api._extract_media_properties,api.DUPLICATE_PROGRESS)
             errors=list(report["errors"])
