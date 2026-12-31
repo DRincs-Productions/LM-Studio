@@ -1,0 +1,25 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "shadow-join-review",
+  "permissions": {
+    "reddit": { "enable": true, "scope": "moderator" }
+  },
+  "settings": {
+    "global": {
+      "targetSubreddit": {
+        "type": "string",
+        "label": "Authorized subreddit ID (t5_...)"
+      }
+    }
+  },
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs",
+    "externalEndpoints": {
+      "joinReview": {
+        "endpoint": "/external/join-review",
+        "scopes": ["global"]
+      }
+    }
+  }
+}

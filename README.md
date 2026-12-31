@@ -34,6 +34,9 @@ flowchart TD
     A -->|Pair evidence and review skill| AI[Read-only duplicate review]
     AI -->|Recommendations and reasons| A
     A -->|Verified individual removals| TG
+    RD[Reddit Modmail] <-->|Unread join requests and moderation actions| DV[Devvit app]
+    DV <-->|Authenticated review batches and decisions| RJ[Server join review task]
+    RJ <-->|Request text and decisions| OCREV[OpenCode]
     subgraph PROD[Production]
         W[Writer]
         D[Designer]
@@ -45,6 +48,16 @@ flowchart TD
 The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes topic folders through the Python CLI, and supplies candidate pairs to a read-only reviewer. The Work Queue shows unavailable Telegram attachments and accepts retry requests. The controller records proposals and evidence, verifies identities, applies individual removals through the toolkit and checks the final sync. Shadow Controller routes all GPT calls directly through the OpenAI provider. Dedicated Venice routes use non-GPT models only.
 
 Automatic OpenCode runs started by Shadow Controller, Image Worker, and Project Worker create archived sessions. Their history remains available in OpenCode even when a run is cancelled or interrupted, without adding chats to the active list.
+
+### Reddit join request review
+
+The optional [join review task](apps/shadow-controller/reddit-join-review) runs on the server independently of the production queue. It polls one configured Devvit installation, submits at most five unread join requests at a time to OpenCode, and validates all decisions before sending them back. Devvit marks each request read as it provides the applicant text. It archives rejected requests and approves then archives accepted ones. An ignored request stays in its current folder, marked read for the Devvit app account. The server keeps only the active batch's identifiers, versions and pending actions for recovery. An unsuccessful review returns that batch to unread.
+
+- Use the official `devvit login` CLI and test with a disposable private subreddit. Uploading the app and using its [External Endpoints](https://developers.reddit.com/docs/capabilities/server/external-endpoints) require access from Reddit. Confirm that the approved app use covers sending private request text to the configured model provider. A managed token runs as the app account, so moderators' personal read status can differ.
+- From `apps/shadow-controller/reddit-join-review`, run `bun install --frozen-lockfile` and `bun run --bun build`. Set the Devvit app's `targetSubreddit` global setting to the test subreddit's `t5_…` ID and issue a managed token. The app exposes only `/external/join-review` and rejects calls for other installations.
+- From the repository root install the [review skill](skills/reddit-join-review/SKILL.md) with `bunx skills add ./skills/reddit-join-review --skill reddit-join-review -a opencode -g -y`. The installer copies a local skill; reinstall it after rule changes.
+- On the server, set `SHADOW_REDDIT_ENDPOINT` to the installation's HTTPS `/external/join-review` URL, `SHADOW_REDDIT_TOKEN` to the managed token, and `SHADOW_REDDIT_SKILL_FILE` to the installed `SKILL.md` (normally `~/.agents/skills/reddit-join-review/SKILL.md`). Keep the token in the task account's private environment. Set `SHADOW_REDDIT_ENABLED=1` only when ready to apply live actions. Schedule `bun run review` from the worker directory, for example every five minutes. Leave the flag unset to disable the task. `SHADOW_REDDIT_DATA_DIR` optionally overrides the recovery directory.
+- The task sends applicant-authored text with opaque review IDs, without account profiles or moderator messages. OpenCode uses an archived session, which can retain that text. Local tests use `bun test ./worker.test.mjs` and do not call Reddit.
 
 ### Regia
 

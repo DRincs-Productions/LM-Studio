@@ -4,5 +4,6 @@
   "image-preparation": "image",
   "media-duplicate-review": "video",
   "narration": "narrative",
-  "onetrainer-queue": "training"
+  "onetrainer-queue": "training",
+  "reddit-join-review": "moderation"
 }
