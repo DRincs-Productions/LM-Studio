@@ -62,9 +62,9 @@ with Image.open('cutout.png') as image:
     neutral.save('training.png')
 `], 30_000);
 
-const model = process.env.SHADOW_LORA_VENICE_MODEL
-  || process.env.SHADOW_IMAGE_VENICE_MODEL
-  || 'venice/venice-uncensored-1-2';
+const configuredModel = process.env.SHADOW_LORA_VENICE_MODEL || process.env.SHADOW_IMAGE_VENICE_MODEL;
+const model = /^venice\/(?!.*gpt)[^/]+$/i.test(configuredModel ?? '')
+  ? configuredModel : 'venice/venice-uncensored-1-2';
 const deny = [{ action: '*', resource: '*', effect: 'deny' }];
 await writeFile('opencode.json', JSON.stringify({ model, mcp: { servers: {} }, permissions: deny,
   agents: { 'lora-caption': { description: 'Caption a character reference.', mode: 'primary', model, permissions: deny } } }));

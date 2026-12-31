@@ -42,7 +42,7 @@ flowchart TD
     R -->|Separately approved implementation| P[Programmer]
 ```
 
-The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes topic folders through the Python CLI, and supplies candidate pairs to a read-only reviewer. The Work Queue shows unavailable Telegram attachments and accepts retry requests. The controller records proposals and evidence, verifies identities, applies individual removals through the toolkit and checks the final sync.
+The Coordinator gives the topic archive queue the lowest priority. It runs only when there are no foreground jobs or active/queued OneTrainer jobs, refreshes topic folders through the Python CLI, and supplies candidate pairs to a read-only reviewer. The Work Queue shows unavailable Telegram attachments and accepts retry requests. The controller records proposals and evidence, verifies identities, applies individual removals through the toolkit and checks the final sync. Shadow Controller routes all GPT calls directly through the OpenAI provider. Dedicated Venice routes use non-GPT models only.
 
 ### Regia
 

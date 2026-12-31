@@ -294,7 +294,9 @@ fn execute_opencode_job(
     let opencode = std::env::var_os("OPENCODE_EXECUTABLE").unwrap_or_else(|| "opencode".into());
     let model = std::env::var("SHADOW_OPENCODE_MODEL")
         .or_else(|_| std::env::var("SHADOW_COORDINATOR_MODEL"))
-        .unwrap_or_else(|_| "openai/gpt-6-luna".to_owned());
+        .ok()
+        .filter(|model| model.starts_with("openai/"))
+        .unwrap_or_else(|| "openai/gpt-6-luna".to_owned());
     let mut command = background_command(opencode);
     command
         .arg("--standalone")

@@ -129,7 +129,9 @@ const sceneIssues = value => {
   return issues;
 };
 const modelRefused = value => /\bI (?:can['’]t|cannot|won['’]t|am unable to) (?:help|provide|rewrite|edit|revise|continue|produce|complete|assist)\b/i.test(value);
-const veniceEditorModel = process.env.SHADOW_OPENCODE_VENICE_MODEL || `venice/${process.env.SHADOW_VENICE_MODEL || 'venice-uncensored-1-2'}`;
+const configuredVeniceModel = process.env.SHADOW_OPENCODE_VENICE_MODEL || `venice/${process.env.SHADOW_VENICE_MODEL || 'venice-uncensored-1-2'}`;
+const veniceEditorModel = /^venice\/(?!.*gpt)[^/]+$/i.test(configuredVeniceModel)
+  ? configuredVeniceModel : 'venice/venice-uncensored-1-2';
 const editWithVenice = async prompt => {
   const openCode = process.env.OPENCODE_EXECUTABLE || 'opencode';
   const promptPath = `${runDir}/opencode-venice-final-prompt.md`;

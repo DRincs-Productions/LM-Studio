@@ -17,8 +17,11 @@ const routes = {
   anime: { generator: 'normal', style: 'anime', id: 'krea2_anime_v20', stepRange: [8, 20], reviewer: 'venice/venice-uncensored-1-2' },
 };
 const route = routes[profile];
-const reviewer = profile === 'normal' ? route.reviewer : process.env.SHADOW_IMAGE_VENICE_MODEL || route.reviewer;
-const planner = profile === 'normal' ? (process.env.SHADOW_OPENCODE_MODEL || 'openai/gpt-6-luna') : reviewer;
+const configuredReviewer = process.env.SHADOW_IMAGE_VENICE_MODEL;
+const reviewer = profile !== 'normal' && /^venice\/(?!.*gpt)[^/]+$/i.test(configuredReviewer ?? '')
+  ? configuredReviewer : route.reviewer;
+const configuredPlanner = process.env.SHADOW_OPENCODE_MODEL;
+const planner = profile === 'normal' && configuredPlanner?.startsWith('openai/') ? configuredPlanner : reviewer;
 const manifest = { schemaVersion: 1, runId: jobId, requestId, status: 'running', profile, seed, checkpoint: route.id, planner, reviewer, stages: [] };
 const manifestPath = path.join(runDir, 'result-manifest.json');
 const save = async () => {
