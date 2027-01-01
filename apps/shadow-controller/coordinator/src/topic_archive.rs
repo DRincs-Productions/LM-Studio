@@ -159,10 +159,9 @@ impl Scheduler {
                 Some(Phase::Review { topic, output_path }) => {
                     let output = fs::read_to_string(&output_path).unwrap_or_default();
                     let outcome = persisted_review_result(&self.review_report(&topic), &topic);
-                    let deferred = outcome.as_ref().is_some_and(|value| {
-                        value["review_disposition"].as_str() == Some("deferred_media_errors")
-                            && value["coverage_complete"].as_bool() == Some(false)
-                    });
+                    let disposition = outcome.as_ref()
+                        .and_then(|value| value["review_disposition"].as_str())
+                        .unwrap_or("no verified result");
                     let completed = status.success() && has_completion_marker(&output, &topic)
                         && outcome.as_ref().is_some_and(verified_review_result);
                     {
@@ -176,7 +175,7 @@ impl Scheduler {
                         save_state(data_dir, &self.state)?;
                         if !completed {
                             self.state.deferred_reviews.insert(topic.clone(), now_seconds());
-                            log(data_dir, &format!("Review deferred for '{topic}' (media errors: {deferred}, process {status}); continuing queue"));
+                            log(data_dir, &format!("Review deferred for '{topic}' ({disposition}, process {status}); continuing queue"));
                         } else {
                             self.state.deferred_reviews.remove(&topic);
                             log(data_dir, &format!("controller duplicate review completed for topic '{topic}'"));

@@ -670,8 +670,12 @@ The idle topic scheduler delegates downloads and persistent media candidate
 search to the Python archive engine. Content hashes, perceptual fingerprints
 and temporal matching propose direct comparisons for the online reviewer.
 The reviewer follows the archive instructions and authorizes individual
-removals. The scheduler requires persisted review coverage and a successful
-final synchronization before completing a topic.
+removals. The reviewer runs with an isolated OpenCode configuration without
+tools or MCP servers. Failed recommendations preserve their pairs and are
+recorded separately from attachment failures. The reviewer continues with
+other pairs, deferring the topic after three consecutive reviewer failures.
+The scheduler requires persisted review coverage and a successful final
+synchronization before completing a topic.
 
 When an independently authenticated `telegram_download.session` exists in the
 archive workspace, the idle scheduler can download one additional topic while

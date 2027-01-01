@@ -1,11 +1,12 @@
 """Run from the media toolkit root with the toolkit virtual environment."""
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
-from topic_review import apply_one, digest, validate
+from topic_review import ReviewerError, apply_one, digest, recommend, validate
 
 
 class ReviewTests(unittest.IsolatedAsyncioTestCase):
@@ -62,6 +63,19 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             validate(dict(verdict="duplicate",remove=["../wrong"],keep="source.jpg",
                           reason="invalid proposal filename"),self.entries)
+
+    def test_reviewer_uses_isolated_config_and_reports_tool_by_name(self):
+        def run(args, *, env, **kwargs):
+            config = json.loads((Path(env["XDG_CONFIG_HOME"]) / "opencode" / "opencode.json").read_text())
+            self.assertEqual(config["mcp"], {"servers": {}})
+            self.assertEqual(config["agents"]["media-reviewer"]["permissions"],
+                             [{"action": "*", "resource": "*", "effect": "deny"}])
+            self.assertIn("media-reviewer", args)
+            return SimpleNamespace(returncode=0, stdout=b'{"type":"tool_use","part":{"tool":"read"}}\n')
+
+        with patch("topic_review.subprocess.run", side_effect=run):
+            with self.assertRaisesRegex(ReviewerError, "attempted a tool call: read"):
+                recommend("Compare previews.", self.entries, [], {})
 
 
 if __name__=="__main__":
