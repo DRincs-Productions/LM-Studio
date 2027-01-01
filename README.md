@@ -688,8 +688,9 @@ and moves on. In **Work Queue → Unavailable Telegram files**, **Retry download
 queues a fresh attempt for that attachment when the controller is idle. The
 Telegram message is preserved.
 
-The download pass also replaces TikTok and Instagram link messages with the
-original video. It removes a link message only after confirming that all its
-links are represented by videos in the same Telegram topic. Photo posts and
-mixed or unresolved link messages stay in place. This step runs during download,
-so an unrelated unavailable attachment does not make it wait for duplicate review.
+The download pass replaces TikTok and Instagram link messages and standalone
+videos with social links in their captions. It verifies caption-free
+replacements in the same topic before removing the source message. In
+**Altre Influencer**, replacements are limited to link messages and keep a
+clickable `source` caption. Photo posts, albums, and mixed or unresolved link
+messages stay in place. This step does not depend on duplicate review.

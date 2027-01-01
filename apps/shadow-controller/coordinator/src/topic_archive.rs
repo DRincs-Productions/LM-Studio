@@ -310,6 +310,7 @@ impl Scheduler {
         command.current_dir(&self.root)
             .env("PYTHONUTF8", "1")
             .env("SHADOW_DEFER_FAILED_MEDIA", "1")
+            .env("SHADOW_REPLACE_CAPTIONED_SOCIAL_VIDEOS", "1")
             .args(["main.py", "download-topic-folders", "--channel", CHANNEL,
                    "--topic", &topic, "--output", "downloads", "--keep-social-links",
                    "--parallel-download", "--session", "telegram_download", "--report-file"])
@@ -387,6 +388,7 @@ impl Scheduler {
             .current_dir(&self.root)
             .env("PYTHONUTF8", "1")
             .env("SHADOW_DEFER_FAILED_MEDIA", "1")
+            .env("SHADOW_REPLACE_CAPTIONED_SOCIAL_VIDEOS", "1")
             .args(args)
             .arg(report)
             .stdin(Stdio::null());
